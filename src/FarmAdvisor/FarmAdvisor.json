@@ -1,0 +1,8 @@
+{
+  "Author": "Ana-Maria Cercel",
+  "Name": "Farm Advisor",
+  "Punchline": "What to gather for gil at your level.",
+  "Description": "Ranks the marketable items your Miner, Botanist and Fisher can gather by estimated gil per day on your home world, using Universalis prices and sales velocity. /farm to open.",
+  "ApplicableVersion": "any",
+  "Tags": ["gathering", "market board", "universalis", "gil"]
+}

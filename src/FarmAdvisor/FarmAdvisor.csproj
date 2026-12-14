@@ -1,0 +1,19 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <!--
+    Dalamud.NET.Sdk targets .NET 10 and references Dalamud, Lumina and ImGui from
+    %AppData%\XIVLauncher\addon\Hooks\dev\ (installed by XIVLauncher). Keep the
+    SDK major in step with the installed Dalamud (15.x).
+  -->
+  <PropertyGroup>
+    <Version>0.1.0.0</Version>
+    <Description>Tells you what to gather for market board profit at your current Miner, Botanist and Fisher levels.</Description>
+    <PackageProjectUrl></PackageProjectUrl>
+    <IsPackable>false</IsPackable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FarmAdvisor.Core\FarmAdvisor.Core.csproj" />
+  </ItemGroup>
+</Project>
