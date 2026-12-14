@@ -26,7 +26,8 @@ An item is considered when all of these hold:
 1. Its level ≤ your level in that job.
 2. It isn't timed-node-only, unless "include timed nodes" is on.
    (An item counts as timed-node-only if every node it appears on is unspoiled,
-   legendary or ephemeral.)
+   legendary or ephemeral. Ocean fishing catches count as timed too: they're
+   level 1 but only caught on the boat, which sails every two hours.)
 3. It isn't hidden-only, unless "include hidden" is on (on by default).
 4. It has no stars, unless "include starred" is on. Stars mean stat gates the
    level check can't see.

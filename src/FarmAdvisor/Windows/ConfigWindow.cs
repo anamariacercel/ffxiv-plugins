@@ -44,7 +44,7 @@ public sealed class ConfigWindow : Window
         Hint("Caps the volume credited to cheap, high-volume mats.");
 
         var timed = config.IncludeTimedNodes;
-        if (ImGui.Checkbox("Include timed nodes (unspoiled / legendary / ephemeral)", ref timed))
+        if (ImGui.Checkbox("Include timed nodes (unspoiled / legendary / ephemeral / ocean fishing)", ref timed))
         {
             config.IncludeTimedNodes = timed;
             changed = true;

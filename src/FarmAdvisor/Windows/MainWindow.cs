@@ -128,7 +128,7 @@ public sealed class MainWindow : Window
 
         ImGui.TableNextColumn();
         ImGui.Text(item.Name);
-        if (item.IsTimedNode) Tag("timed", "Only on unspoiled, legendary or ephemeral nodes.");
+        if (item.IsTimedNode) Tag("timed", "Only on unspoiled, legendary or ephemeral nodes, or caught on ocean fishing.");
         if (item.IsHidden) Tag("hidden", "Hidden item: has to be revealed at the node.");
         if (item.Stars > 0) Tag(new string('*', item.Stars), "Starred: also needs Gathering/Perception stats.");
 

@@ -54,11 +54,12 @@ internal static class GatherCatalog
             }
         }
 
-        // Rod fishing.
+        // Rod fishing. Ocean fishing catches (OceanStars > 0) are level 1 but only
+        // on the boat, which sails every two hours: treat them like timed nodes.
         foreach (var fish in data.GetExcelSheet<FishParameter>())
         {
             if (!fish.IsInLog) continue;
-            if (Make(fish.Item.RowId, GatherJob.Fisher, fish.GatheringItemLevel.ValueNullable, fish.IsHidden, timed: false) is { } entry)
+            if (Make(fish.Item.RowId, GatherJob.Fisher, fish.GatheringItemLevel.ValueNullable, fish.IsHidden, timed: fish.OceanStars > 0) is { } entry)
                 occurrences.Add(entry);
         }
 
