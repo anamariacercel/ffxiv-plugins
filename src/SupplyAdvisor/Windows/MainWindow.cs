@@ -219,7 +219,9 @@ public sealed class MainWindow : Window
         }
 
         var goButton = plugin.HasGatherBuddy;
-        if (!ImGui.BeginTable("gather", goButton ? 6 : 5, TableFlags)) return;
+        var buyButton = lines.Any(l => l.AlsoSoldByVendor);
+        DrawTravelStatus(buyButton);
+        if (!ImGui.BeginTable("gather", 5 + (goButton ? 1 : 0) + (buyButton ? 1 : 0), TableFlags)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Need", ImGuiTableColumnFlags.WidthFixed, 40);
@@ -227,6 +229,7 @@ public sealed class MainWindow : Window
         ImGui.TableSetupColumn("Zone", ImGuiTableColumnFlags.WidthFixed, 170);
         ImGui.TableSetupColumn("Notes", ImGuiTableColumnFlags.WidthStretch);
         if (goButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 30);
+        if (buyButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 35);
         ImGui.TableHeadersRow();
 
         var i = 0;
@@ -267,6 +270,12 @@ public sealed class MainWindow : Window
                 ImGui.TableNextColumn();
                 if (ImGui.SmallButton("Go")) plugin.TryGatherBuddy(line.Name, spot.JobId);
                 Tooltip("Find it with GatherBuddy.");
+            }
+
+            if (buyButton)
+            {
+                ImGui.TableNextColumn();
+                if (line.AlsoSoldByVendor) DrawBuyButton(line.ItemId, line.Name);
             }
 
             ImGui.PopID();
@@ -372,6 +381,91 @@ public sealed class MainWindow : Window
         ImGui.EndTable();
     }
 
+    /// <summary>
+    /// Whether the bags hold this row's ingredients now: "Ready to craft",
+    /// "Can craft 2 of 5 now" or what's missing, with the shortfall in the tooltip.
+    /// </summary>
+    private void DrawReadiness(CraftLine line)
+    {
+        var recipe = plugin.Facts.Get(line.ItemId)?.Recipes.FirstOrDefault(r => r.RecipeId == line.RecipeId);
+        if (recipe == null) return;
+        var holdings = Missions.Holdings;
+        var r = CraftReadiness.For(recipe, line.Crafts, id => holdings.GetValueOrDefault(id));
+
+        if (r.Ready)
+        {
+            if (line.LevelTooLow) ImGui.TextColored(Warn, "Ingredients ready");
+            else ImGui.TextColored(Good, "Ready to craft");
+            Tooltip(line.LevelTooLow
+                ? "Your bags hold everything for these crafts, but your level is too low for the recipe."
+                : $"Your bags hold everything for all {line.Crafts} craft(s).");
+            return;
+        }
+
+        var missing = r.Missing
+            .Select(m => $"{plugin.Facts.NameOf(m.ItemId) ?? $"Item #{m.ItemId}"}: {m.Amount} more")
+            .ToList();
+        if (r.CanCraft > 0) ImGui.TextColored(Warn, $"Can craft {r.CanCraft} of {r.Crafts} now");
+        else ImGui.TextDisabled(missing.Count == 1 ? $"Missing {missing[0]}" : $"Missing {missing.Count} ingredients");
+        Tooltip("Still short for all of them:\n" + string.Join("\n", missing) +
+                "\n\nCounts what's in your bags now; rows that share an ingredient are each checked on their own.");
+    }
+
+    /// <summary>The last teleport's result, on tabs that have Buy or Go buttons.</summary>
+    private void DrawTravelStatus(bool show)
+    {
+        if (show && plugin.Travel.Status is { } status)
+            ImGui.TextColored(plugin.Travel.Succeeded ? Good : Warn, status);
+    }
+
+    /// <summary>
+    /// Buy, for an item NPCs also sell: teleports to the aetheryte nearest
+    /// the best vendor you can reach and flags the vendor. Right-click for
+    /// the other vendors.
+    /// </summary>
+    private void DrawBuyButton(uint itemId, string itemName)
+    {
+        var lookup = plugin.Sources.Get(itemId);
+        if (lookup.Loading)
+        {
+            ImGui.BeginDisabled();
+            ImGui.SmallButton("Buy");
+            ImGui.EndDisabled();
+            Tooltip("Looking up which vendors sell it...");
+            return;
+        }
+        if (lookup.Error is { } error)
+        {
+            if (ImGui.SmallButton("Buy")) plugin.Sources.Retry(itemId);
+            Tooltip($"{error}. Click to try again.");
+            return;
+        }
+
+        var vendors = plugin.Travel.Destinations(lookup.Sources!).Where(d => d.IsVendor).ToList();
+        var best = vendors.FirstOrDefault();
+        if (best is not { CanGo: true })
+        {
+            ImGui.BeginDisabled();
+            ImGui.SmallButton("Buy");
+            ImGui.EndDisabled();
+            Tooltip(best == null
+                ? "Sold by NPCs, but no vendor's location is known."
+                : "No vendor you can teleport to:\n" + string.Join("\n", vendors.Take(15).Select(Describe)));
+            return;
+        }
+
+        if (ImGui.SmallButton("Buy")) plugin.Travel.Go(itemName, best);
+        if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) ImGui.OpenPopup("vendors");
+        Tooltip($"Teleport for {best.Who}{(best.What.Length > 0 ? $" ({best.What})" : "")} in {best.Zone}{best.Coords}" +
+                $"{(best.HasSpot ? " and flag them" : "")}." +
+                (vendors.Count > 1 ? $"\nRight-click for the other {vendors.Count - 1} vendor(s)." : ""));
+        if (ImGui.BeginPopup("vendors"))
+        {
+            DrawSourceMenu(itemName, vendors);
+            ImGui.EndPopup();
+        }
+    }
+
     private void DrawSourceMenu(string itemName, List<Destination> destinations)
     {
         var vendor = true;
@@ -408,11 +502,14 @@ public sealed class MainWindow : Window
             return;
         }
         ImGui.TextDisabled("In order: make lower steps first, they feed the later ones. " +
-                           "Craft switches to that job's gearset and opens the recipe.");
+                           "Craft switches to that job's gearset and opens the recipe. " +
+                           "Buy, on items NPCs sell, teleports to a vendor and flags them.");
         var launcher = plugin.Launcher;
         if (launcher.Status is { } status) ImGui.TextColored(launcher.Succeeded ? Good : Warn, status);
+        var buyButton = lines.Any(l => l.AlsoSoldByVendor);
+        DrawTravelStatus(buyButton);
 
-        if (!ImGui.BeginTable("crafts", 7, TableFlags)) return;
+        if (!ImGui.BeginTable("crafts", buyButton ? 8 : 7, TableFlags)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Step", ImGuiTableColumnFlags.WidthFixed, 35);
         ImGui.TableSetupColumn("Craft", ImGuiTableColumnFlags.WidthStretch);
@@ -420,6 +517,7 @@ public sealed class MainWindow : Window
         ImGui.TableSetupColumn("Crafts", ImGuiTableColumnFlags.WidthFixed, 45);
         ImGui.TableSetupColumn("Makes", ImGuiTableColumnFlags.WidthFixed, 45);
         ImGui.TableSetupColumn("Notes", ImGuiTableColumnFlags.WidthStretch);
+        if (buyButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 35);
         ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 50);
         ImGui.TableHeadersRow();
         var currentJob = CraftLauncher.CurrentJob;
@@ -441,11 +539,22 @@ public sealed class MainWindow : Window
             ImGui.TableNextColumn();
             ImGui.Text(line.Makes.ToString());
             ImGui.TableNextColumn();
+            DrawReadiness(line);
             var notes = new List<string>();
             if (line.LevelTooLow)
                 notes.Add(line.YourLevel > 0 ? $"Your {Jobs.Abbrev(line.JobId)} is {line.YourLevel}" : $"{Jobs.Abbrev(line.JobId)} not unlocked");
             if (line.AlsoSoldByVendor) notes.Add("Also sold by vendors");
-            ImGui.TextDisabled(string.Join(" · ", notes));
+            if (notes.Count > 0)
+            {
+                ImGui.SameLine();
+                ImGui.TextDisabled("· " + string.Join(" · ", notes));
+            }
+
+            if (buyButton)
+            {
+                ImGui.TableNextColumn();
+                if (line.AlsoSoldByVendor) DrawBuyButton(line.ItemId, line.Name);
+            }
 
             ImGui.TableNextColumn();
             if (launcher.IsBusy) ImGui.BeginDisabled();

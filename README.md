@@ -187,17 +187,20 @@ The window has these tabs:
 
 | Tab | |
 |---|---|
-| Gather | Item, amount, job and level, zone, notes. Red rows you can't gather yet. **Go** sends the item to GatherBuddy if installed. |
+| Gather | Item, amount, job and level, zone, notes. Red rows you can't gather yet. **Go** sends the item to GatherBuddy if installed. **Buy**, on items NPCs also sell, teleports to a vendor instead. |
 | Crystals | Shards, crystals and clusters, kept apart. |
 | Buy / other | Ingredients nobody gathers: NPC vendor items and monster drops, with the nearest vendor or the monsters that drop them. **Go** teleports you there and flags the vendor or the monsters on the map; right-click it to pick another vendor or monster. |
-| Crafts | The crafts on the way, in order, flagged when above your crafter level. **Craft** switches to that job's gearset and opens the recipe in the crafting log. |
+| Crafts | The crafts on the way, in order, flagged when above your crafter level. Each row says whether your bags hold its ingredients now: **Ready to craft**, **Can craft 2 of 5 now**, or what's missing (hover for the list). **Craft** switches to that job's gearset and opens the recipe in the crafting log; **Buy**, on items NPCs also sell, teleports to a vendor instead. |
 | From your bags | What the plan takes from your bags instead. |
 
 **Craft** needs a saved gearset for the job. If the crafting log is open on
 another job, it closes it first, since the game won't change job while it's
 open. It won't switch mid-synthesis, in combat, while gathering or casting.
 
-**Go** on Buy / other teleports to the nearest attuned aetheryte (it costs gil,
+The craft status counts what's in your bags now, row by row: two rows that
+use the same ingredient can both read as ready when you only hold enough for one.
+
+**Buy** (Gather and Crafts) and **Go** (Buy / other) teleport to the nearest attuned aetheryte (it costs gil,
 as usual) and puts the map flag on the vendor or the monsters; if you're already
 in that zone it only sets the flag. A monster's spot comes from where players
 have seen it ([Teamcraft](https://ffxivteamcraft.com)'s monster data, about
