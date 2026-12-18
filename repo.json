@@ -1,0 +1,79 @@
+[
+  {
+    "Author": "Ana-Maria Cercel",
+    "Name": "Farm Advisor",
+    "InternalName": "FarmAdvisor",
+    "AssemblyVersion": "0.1.0.0",
+    "TestingAssemblyVersion": "0.1.0.0",
+    "Punchline": "What to gather for gil at your level.",
+    "Description": "Ranks the marketable items your Miner, Botanist and Fisher can gather by estimated gil per day on your home world, using Universalis prices and sales velocity. /farm to open.",
+    "ApplicableVersion": "any",
+    "Tags": [
+      "gathering",
+      "market board",
+      "universalis",
+      "gil"
+    ],
+    "DalamudApiLevel": 15,
+    "RepoUrl": "https://github.com/anamariacercel/ffxiv-plugins",
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "LastUpdate": 1797588602,
+    "DownloadCount": 0,
+    "DownloadLinkInstall": "https://github.com/anamariacercel/ffxiv-plugins/releases/download/v0.1.0/FarmAdvisor.zip",
+    "DownloadLinkUpdate": "https://github.com/anamariacercel/ffxiv-plugins/releases/download/v0.1.0/FarmAdvisor.zip",
+    "DownloadLinkTesting": "https://github.com/anamariacercel/ffxiv-plugins/releases/download/v0.1.0/FarmAdvisor.zip"
+  },
+  {
+    "Author": "Ana-Maria Cercel",
+    "Name": "Bag Advisor",
+    "InternalName": "BagAdvisor",
+    "AssemblyVersion": "0.1.0.0",
+    "TestingAssemblyVersion": "0.1.0.0",
+    "Punchline": "What to sell, turn in or toss, and a tidier saddlebag.",
+    "Description": "Reads your inventory, armoury chest and saddlebag and tells you what to list on the market board (Universalis prices), turn in to your Grand Company, sell to a vendor or discard. Sorts your bags with the game's /itemsort and moves items into the saddlebag when it already holds them. /bags to open.",
+    "ApplicableVersion": "any",
+    "Tags": [
+      "inventory",
+      "saddlebag",
+      "market board",
+      "universalis",
+      "grand company"
+    ],
+    "DalamudApiLevel": 15,
+    "RepoUrl": "https://github.com/anamariacercel/ffxiv-plugins",
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "LastUpdate": 1797588602,
+    "DownloadCount": 0,
+    "DownloadLinkInstall": "https://github.com/anamariacercel/ffxiv-plugins/releases/download/v0.1.0/BagAdvisor.zip",
+    "DownloadLinkUpdate": "https://github.com/anamariacercel/ffxiv-plugins/releases/download/v0.1.0/BagAdvisor.zip",
+    "DownloadLinkTesting": "https://github.com/anamariacercel/ffxiv-plugins/releases/download/v0.1.0/BagAdvisor.zip"
+  },
+  {
+    "Author": "Ana-Maria Cercel",
+    "Name": "Supply Advisor",
+    "InternalName": "SupplyAdvisor",
+    "AssemblyVersion": "0.1.0.0",
+    "TestingAssemblyVersion": "0.1.0.0",
+    "Punchline": "What to gather for today's Grand Company supply missions.",
+    "Description": "Reads today's Grand Company supply and provisioning missions, walks every recipe down to the raw materials, subtracts what's already in your inventory and saddlebag, and tells you what to gather and where. Flags items above your Miner or Botanist level and zones you haven't reached yet. /gcsupply to open.",
+    "ApplicableVersion": "any",
+    "Tags": [
+      "grand company",
+      "supply missions",
+      "provisioning",
+      "gathering",
+      "crafting"
+    ],
+    "DalamudApiLevel": 15,
+    "RepoUrl": "https://github.com/anamariacercel/ffxiv-plugins",
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "LastUpdate": 1797588602,
+    "DownloadCount": 0,
+    "DownloadLinkInstall": "https://github.com/anamariacercel/ffxiv-plugins/releases/download/v0.1.0/SupplyAdvisor.zip",
+    "DownloadLinkUpdate": "https://github.com/anamariacercel/ffxiv-plugins/releases/download/v0.1.0/SupplyAdvisor.zip",
+    "DownloadLinkTesting": "https://github.com/anamariacercel/ffxiv-plugins/releases/download/v0.1.0/SupplyAdvisor.zip"
+  }
+]
