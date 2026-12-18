@@ -1,0 +1,25 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <!--
+    Same setup as FarmAdvisor: Dalamud.NET.Sdk targets .NET 10 and references
+    Dalamud, Lumina, ImGui and FFXIVClientStructs from
+    %AppData%\XIVLauncher\addon\Hooks\dev\. Keep the SDK major in step with
+    the installed Dalamud (15.x).
+  -->
+  <PropertyGroup>
+    <Version>0.1.0.0</Version>
+    <Description>Tells you what to gather for today's Grand Company supply and provisioning missions, minus what's already in your bags.</Description>
+    <PackageProjectUrl></PackageProjectUrl>
+    <IsPackable>false</IsPackable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!--
+      The solution builds plugins as x64, which would otherwise put the DLL in
+      bin\x64\Release instead of the bin\Release path Dalamud is pointed at.
+    -->
+    <AppendPlatformToOutputPath>false</AppendPlatformToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SupplyAdvisor.Core\SupplyAdvisor.Core.csproj" />
+  </ItemGroup>
+</Project>

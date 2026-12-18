@@ -1,0 +1,8 @@
+{
+  "Author": "Ana-Maria Cercel",
+  "Name": "Bag Advisor",
+  "Punchline": "What to sell, turn in or toss, and a tidier saddlebag.",
+  "Description": "Reads your inventory, armoury chest and saddlebag and tells you what to list on the market board (Universalis prices), turn in to your Grand Company, sell to a vendor or discard. Sorts your bags with the game's /itemsort and moves items into the saddlebag when it already holds them. /bags to open.",
+  "ApplicableVersion": "any",
+  "Tags": ["inventory", "saddlebag", "market board", "universalis", "grand company"]
+}

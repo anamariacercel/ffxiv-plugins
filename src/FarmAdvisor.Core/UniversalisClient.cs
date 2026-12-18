@@ -24,14 +24,26 @@ public sealed class UniversalisClient(HttpClient http)
         IProgress<(int Done, int Total)>? progress = null,
         CancellationToken ct = default)
     {
-        var result = new Dictionary<uint, MarketStats>();
+        var tiers = await GetAggregatedTiersAsync(world, worldId, itemIds, progress, ct);
+        return tiers.ToDictionary(kv => kv.Key, kv => kv.Value.Nq);
+    }
+
+    /// <summary>Same as <see cref="GetAggregatedAsync"/>, keeping both NQ and HQ figures.</summary>
+    public async Task<Dictionary<uint, TieredStats>> GetAggregatedTiersAsync(
+        string world,
+        uint? worldId,
+        IReadOnlyCollection<uint> itemIds,
+        IProgress<(int Done, int Total)>? progress = null,
+        CancellationToken ct = default)
+    {
+        var result = new Dictionary<uint, TieredStats>();
         var batches = itemIds.Distinct().Chunk(BatchSize).ToList();
         for (var i = 0; i < batches.Count; i++)
         {
             if (i > 0) await Task.Delay(Spacing, ct);
             var url = $"{Base}/{Uri.EscapeDataString(world)}/{string.Join(',', batches[i])}";
             var json = await GetWithRetryAsync(url, ct);
-            foreach (var (id, stats) in AggregatedParser.Parse(json, worldId))
+            foreach (var (id, stats) in AggregatedParser.ParseTiers(json, worldId))
                 result[id] = stats;
             progress?.Report((i + 1, batches.Count));
         }
@@ -60,9 +72,13 @@ public static class AggregatedParser
     /// <paramref name="worldId"/> picks that world's upload time; without it the
     /// newest upload time listed is used.
     /// </summary>
-    public static Dictionary<uint, MarketStats> Parse(string json, uint? worldId = null)
+    public static Dictionary<uint, MarketStats> Parse(string json, uint? worldId = null) =>
+        ParseTiers(json, worldId).ToDictionary(kv => kv.Key, kv => kv.Value.Nq);
+
+    /// <summary>Like <see cref="Parse"/>, reading the "world" figures for both NQ and HQ.</summary>
+    public static Dictionary<uint, TieredStats> ParseTiers(string json, uint? worldId = null)
     {
-        var result = new Dictionary<uint, MarketStats>();
+        var result = new Dictionary<uint, TieredStats>();
         using var doc = JsonDocument.Parse(json);
         if (!doc.RootElement.TryGetProperty("results", out var results) ||
             results.ValueKind != JsonValueKind.Array)
@@ -72,17 +88,20 @@ public static class AggregatedParser
         {
             if (!r.TryGetProperty("itemId", out var idEl)) continue;
             var id = idEl.GetUInt32();
+            var upload = UploadTime(r, worldId);
             r.TryGetProperty("nq", out var nq);
-
-            result[id] = new MarketStats(
-                id,
-                WorldNumber(nq, "minListing", "price"),
-                WorldNumber(nq, "averageSalePrice", "price"),
-                WorldNumber(nq, "dailySaleVelocity", "quantity") ?? 0,
-                UploadTime(r, worldId));
+            r.TryGetProperty("hq", out var hq);
+            result[id] = new TieredStats(Tier(id, nq, upload), Tier(id, hq, upload));
         }
         return result;
     }
+
+    private static MarketStats Tier(uint id, JsonElement tier, DateTimeOffset? upload) => new(
+        id,
+        WorldNumber(tier, "minListing", "price"),
+        WorldNumber(tier, "averageSalePrice", "price"),
+        WorldNumber(tier, "dailySaleVelocity", "quantity") ?? 0,
+        upload);
 
     private static double? WorldNumber(JsonElement tier, string field, string valueName)
     {

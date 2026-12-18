@@ -1,0 +1,77 @@
+# Builds all three plugins when you push a version tag (v0.2.0, v1.0.3, ...),
+# attaches their zips to a GitHub Release, and updates repo.json on main so
+# Dalamud offers the new version to everyone using the custom repository.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      PLUGINS: FarmAdvisor BagAdvisor SupplyAdvisor
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      # Dalamud.NET.Sdk builds against the Dalamud files XIVLauncher installs;
+      # the runner has no game, so put the current Dalamud release there.
+      - name: Download Dalamud
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile dalamud.zip
+          Expand-Archive dalamud.zip "$env:APPDATA\XIVLauncher\addon\Hooks\dev" -Force
+
+      - name: Version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $v = $tag.TrimStart('v')
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Tag $tag is not vX.Y.Z" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "assembly=$v.0" >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: dotnet test FarmAdvisor.sln -c Release
+
+      - name: Build plugins
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          foreach ($p in $env:PLUGINS.Split(' ')) {
+            dotnet build "src/$p" -c Release -p:Version=${{ steps.version.outputs.assembly }}
+            if ($LASTEXITCODE -ne 0) { throw "Build of $p failed" }
+            Copy-Item "src/$p/bin/Release/$p/latest.zip" "dist/$p.zip"
+          }
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: gh release create '${{ steps.version.outputs.tag }}' (Get-ChildItem dist/*.zip).FullName --generate-notes
+
+      # The built manifests stay in bin/ (ignored by git) when switching to main.
+      - name: Update repo.json on main
+        shell: pwsh
+        run: |
+          git fetch origin main
+          git checkout main
+          ./scripts/make-repo.ps1 -Repository '${{ github.repository }}' -Tag '${{ steps.version.outputs.tag }}' -Plugins $env:PLUGINS.Split(' ')
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add repo.json
+          git commit -m "Update repo.json for ${{ steps.version.outputs.tag }}"
+          git push origin main

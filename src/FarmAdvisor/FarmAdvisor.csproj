@@ -11,6 +11,11 @@
     <IsPackable>false</IsPackable>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!--
+      The solution builds plugins as x64, which would otherwise put the DLL in
+      bin\x64\Release instead of the bin\Release path Dalamud is pointed at.
+    -->
+    <AppendPlatformToOutputPath>false</AppendPlatformToOutputPath>
   </PropertyGroup>
 
   <ItemGroup>

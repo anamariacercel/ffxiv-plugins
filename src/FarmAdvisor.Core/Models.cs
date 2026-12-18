@@ -44,6 +44,9 @@ public sealed record MarketStats(
     double DailySaleVelocity,
     DateTimeOffset? LastUpload);
 
+/// <summary>Market numbers for one item, both qualities (Bag Advisor prices HQ gear).</summary>
+public sealed record TieredStats(MarketStats Nq, MarketStats Hq);
+
 /// <summary>Which number the ranker used as the sell price.</summary>
 public enum PriceSource
 {

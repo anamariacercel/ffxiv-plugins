@@ -56,6 +56,25 @@ public class AggregatedParserTests
     }
 
     [Fact]
+    public void Reads_hq_figures_alongside_nq()
+    {
+        const string json = """
+        {"results":[{"itemId":3000,
+          "nq":{"minListing":{"world":{"price":900}},"averageSalePrice":{"world":{"price":1000}},"dailySaleVelocity":{"world":{"quantity":2}}},
+          "hq":{"minListing":{"world":{"price":4500}},"averageSalePrice":{"world":{"price":5000}},"dailySaleVelocity":{"world":{"quantity":0.5}}},
+          "worldUploadTimes":[]}]}
+        """;
+
+        var t = AggregatedParser.ParseTiers(json)[3000];
+
+        Assert.Equal(900, t.Nq.MinListing);
+        Assert.Equal(4500, t.Hq.MinListing);
+        Assert.Equal(5000, t.Hq.AverageSalePrice);
+        Assert.Equal(0.5, t.Hq.DailySaleVelocity);
+        Assert.Equal(t.Nq, AggregatedParser.Parse(json)[3000]);
+    }
+
+    [Fact]
     public void Missing_world_figures_become_null_or_zero()
     {
         var b = AggregatedParser.Parse(Sample, worldId: 56)[5106];
