@@ -13,6 +13,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>When the day's missions aren't known yet, plan for every item each job could be asked for.</summary>
     public bool PlanAllCandidates { get; set; }
 
+    /// <summary>Taller buttons, checkboxes and rows in the main window, for touch screens and controllers (Steam Deck).</summary>
+    public bool LargeControls { get; set; } = true;
+
     /// <summary>Jobs whose missions you don't do. Their missions stay listed but aren't planned.</summary>
     public HashSet<uint> SkippedJobs { get; set; } = [];
 

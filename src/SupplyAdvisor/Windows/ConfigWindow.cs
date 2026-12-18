@@ -12,7 +12,7 @@ public sealed class ConfigWindow : Window
         : base("Supply Advisor Settings###SupplyAdvisorConfig")
     {
         this.plugin = plugin;
-        Size = new Vector2(440, 200);
+        Size = new Vector2(440, 260);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
@@ -36,6 +36,14 @@ public sealed class ConfigWindow : Window
             changed = true;
         }
         ImGui.TextDisabled("Each job has up to three possible items a day. This plans for all of them.");
+
+        var large = config.LargeControls;
+        if (ImGui.Checkbox("Larger buttons and rows", ref large))
+        {
+            config.LargeControls = large;
+            config.Save();
+        }
+        ImGui.TextDisabled("Easier to hit with a touch screen, trackpad or controller (Steam Deck).");
 
         ImGui.Spacing();
         ImGui.TextDisabled("Skip a job with the Plan checkbox in the main window.");

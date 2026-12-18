@@ -187,10 +187,10 @@ The window has these tabs:
 
 | Tab | |
 |---|---|
-| Gather | Item, amount, job and level, zone, notes. Red rows you can't gather yet. **Go** sends the item to GatherBuddy if installed. **Buy**, on items NPCs also sell, teleports to a vendor instead. |
+| Gather | Item, amount, job and level, zone, notes. Red rows you can't gather yet. **Go** sends the item to GatherBuddy if installed. **Buy**, on items NPCs also sell, teleports to a vendor instead; its arrow lists the other vendors. |
 | Crystals | Shards, crystals and clusters, kept apart. |
-| Buy / other | Ingredients nobody gathers: NPC vendor items and monster drops, with the nearest vendor or the monsters that drop them. **Go** teleports you there and flags the vendor or the monsters on the map; right-click it to pick another vendor or monster. |
-| Crafts | The crafts on the way, in order, flagged when above your crafter level. Each row says whether your bags hold its ingredients now: **Ready to craft**, **Can craft 2 of 5 now**, or what's missing (hover for the list). **Craft** switches to that job's gearset and opens the recipe in the crafting log; **Buy**, on items NPCs also sell, teleports to a vendor instead. |
+| Buy / other | Ingredients nobody gathers: NPC vendor items and monster drops, with the nearest vendor or the monsters that drop them. **Go** teleports you there and flags the vendor or the monsters on the map; the arrow next to it (or a right-click) picks another vendor or monster. |
+| Crafts | The crafts on the way, in order, flagged when above your crafter level. Each row says whether your bags hold its ingredients now: **Ready to craft**, **Can craft 2 of 5 now**, or what's missing, listed under it. **Craft** switches to that job's gearset and opens the recipe in the crafting log; **Buy**, on items NPCs also sell, teleports to a vendor instead; its arrow lists the other vendors. |
 | From your bags | What the plan takes from your bags instead. |
 
 **Craft** needs a saved gearset for the job. If the crafting log is open on
@@ -220,6 +220,16 @@ In the mission list, untick **Plan** to leave a job out (remembered), and tick
 **Done** once you've turned it in (clears at the reset). Missions are never
 turned in for you: apart from the **Craft** and **Go** buttons, the plugin only reads.
 
+**On a Steam Deck, or without a mouse.** Nothing in the window needs hover or
+right-click: what used to be in tooltips is written in the rows, and every
+right-click list also opens from an arrow button. *Larger buttons and rows*
+(on by default, in settings) makes everything easier to hit with a touch screen,
+trackpad or controller, and column widths follow Dalamud's *Global Font Scale*.
+To drive it with the controller: `/xlsettings` → **Look & Feel**, turn on the
+gamepad option ("toggle between game and plugin navigation via L1+L3"), then
+press L1+L3 to move between the game and plugin windows. A `/gcsupply` macro on
+the cross hotbar opens the window without typing.
+
 The saddlebag is only visible to plugins after you open it once per session.
 
 Load it the same way, with `src\SupplyAdvisor\bin\Release\SupplyAdvisor.dll`.
@@ -227,5 +237,5 @@ Load it the same way, with `src\SupplyAdvisor\bin\Release\SupplyAdvisor.dll`.
 | Command | |
 |---|---|
 | `/gcsupply` | Toggle the Supply Advisor window |
-| `/gcsupply config` | Settings: count the armoury chest, plan all possible items |
+| `/gcsupply config` | Settings: count the armoury chest, plan all possible items, larger buttons and rows |
 | `/gcsupply debug` | Write what the supply and Timers windows show to the log (`/xllog`) |

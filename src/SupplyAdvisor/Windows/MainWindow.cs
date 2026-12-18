@@ -1,10 +1,16 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using SupplyAdvisor.Core;
 
 namespace SupplyAdvisor.Windows;
 
+/// <remarks>
+/// Built to work without a mouse (Steam Deck touch screen, trackpads, controller):
+/// widths follow the font scale, buttons can be made larger, nothing needed is only
+/// in a tooltip, and every right-click menu also opens from a visible arrow button.
+/// </remarks>
 public sealed class MainWindow : Window
 {
     private static readonly Vector4 Good = new(0.5f, 0.9f, 0.5f, 1f);
@@ -15,6 +21,7 @@ public sealed class MainWindow : Window
         ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Resizable;
 
     private readonly Plugin plugin;
+    private int pushedStyles;
 
     public MainWindow(Plugin plugin)
         : base("Supply Advisor###SupplyAdvisorMain")
@@ -33,6 +40,23 @@ public sealed class MainWindow : Window
     }
 
     public override void OnClose() => Missions.Planning = false;
+
+    public override void PreDraw()
+    {
+        pushedStyles = 0;
+        if (!plugin.Configuration.LargeControls) return;
+        var style = ImGui.GetStyle();
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(style.FramePadding.X * 1.5f, style.FramePadding.Y * 2f));
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(style.CellPadding.X * 1.5f, style.CellPadding.Y * 2.5f));
+        ImGui.PushStyleVar(ImGuiStyleVar.SelectableTextAlign, new Vector2(0f, 0.5f));
+        pushedStyles = 3;
+    }
+
+    public override void PostDraw()
+    {
+        if (pushedStyles > 0) ImGui.PopStyleVar(pushedStyles);
+        pushedStyles = 0;
+    }
 
     public override void Draw()
     {
@@ -53,17 +77,20 @@ public sealed class MainWindow : Window
     {
         var today = Missions.Today();
         var resetIn = MissionDay.NextReset(DateTimeOffset.UtcNow) - DateTimeOffset.UtcNow;
+        ImGui.AlignTextToFramePadding();
         ImGui.Text("Today's missions");
         ImGui.SameLine();
         ImGui.TextDisabled(today is { Items.Count: > 0 }
             ? $"from the {today.Source}, {Ago(today.SeenAt)} · new missions in {resetIn.Hours}h {resetIn.Minutes:D2}m"
             : $"new missions in {resetIn.Hours}h {resetIn.Minutes:D2}m");
 
-        ImGui.SameLine(ImGui.GetWindowWidth() - 80);
-        if (ImGui.SmallButton("Settings")) plugin.ToggleConfigUi();
+        ImGui.SameLine();
+        var x = ImGui.GetCursorPosX();
+        ImGui.SetCursorPosX(Math.Max(x, x + ImGui.GetContentRegionAvail().X - ActionWidth("Settings")));
+        if (ActionButton("Settings")) plugin.ToggleConfigUi();
 
         if (!Missions.SaddlebagLoaded)
-            ImGui.TextColored(Warn, "Saddlebag not loaded yet: open it once this session so its items count.");
+            WrappedColored(Warn, "Saddlebag not loaded yet: open it once this session so its items count.");
     }
 
     private void DrawMissions()
@@ -87,16 +114,18 @@ public sealed class MainWindow : Window
             }
         }
 
-        var height = Math.Min(ImGui.GetTextLineHeightWithSpacing() * (levels.Count + 1.6f), 300);
+        // Rows hold checkboxes, so they're at least a frame tall. Leave the plan below at least half the space.
+        var rowHeight = ImGui.GetFrameHeight() + ImGui.GetStyle().CellPadding.Y * 2;
+        var height = Math.Min(rowHeight * (levels.Count + 1) + Scaled(4), Math.Max(ImGui.GetContentRegionAvail().Y * 0.45f, rowHeight * 4));
         if (!ImGui.BeginTable("missions", 7, TableFlags, new Vector2(0, height))) return;
         ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("Job", ImGuiTableColumnFlags.WidthFixed, 60);
+        ImGui.TableSetupColumn("Job", ImGuiTableColumnFlags.WidthFixed, Scaled(65));
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, 35);
-        ImGui.TableSetupColumn("Have", ImGuiTableColumnFlags.WidthFixed, 40);
-        ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, 120);
-        ImGui.TableSetupColumn("Plan", ImGuiTableColumnFlags.WidthFixed, 35);
-        ImGui.TableSetupColumn("Done", ImGuiTableColumnFlags.WidthFixed, 35);
+        ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, Scaled(35));
+        ImGui.TableSetupColumn("Have", ImGuiTableColumnFlags.WidthFixed, Scaled(40));
+        ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, Scaled(125));
+        ImGui.TableSetupColumn("Plan", ImGuiTableColumnFlags.WidthFixed, CheckboxWidth("Plan"));
+        ImGui.TableSetupColumn("Done", ImGuiTableColumnFlags.WidthFixed, CheckboxWidth("Done"));
         ImGui.TableHeadersRow();
 
         var config = plugin.Configuration;
@@ -106,7 +135,7 @@ public sealed class MainWindow : Window
             ImGui.TableNextRow();
             ImGui.PushID((int)jobId);
 
-            ImGui.TableNextColumn();
+            Cell();
             ImGui.Text($"{Jobs.Abbrev(jobId)} {level}");
 
             var skipped = config.SkippedJobs.Contains(jobId);
@@ -115,13 +144,13 @@ public sealed class MainWindow : Window
             if (known.TryGetValue(jobId, out var mission))
             {
                 var have = Missions.Holdings.GetValueOrDefault(mission.ItemId);
-                ImGui.TableNextColumn();
-                ImGui.Text(plugin.Facts.NameOf(mission.ItemId) ?? $"Item #{mission.ItemId}");
-                ImGui.TableNextColumn();
+                Cell();
+                ImGui.TextWrapped(plugin.Facts.NameOf(mission.ItemId) ?? $"Item #{mission.ItemId}");
+                Cell();
                 ImGui.Text(mission.Quantity.ToString());
-                ImGui.TableNextColumn();
+                Cell();
                 ImGui.Text(have.ToString());
-                ImGui.TableNextColumn();
+                Cell();
                 if (done) ImGui.TextDisabled("Turned in");
                 else if (skipped) ImGui.TextDisabled("Skipped");
                 else if (have >= mission.Quantity) ImGui.TextColored(Good, "Ready to turn in");
@@ -130,18 +159,18 @@ public sealed class MainWindow : Window
             else
             {
                 var candidates = plugin.Facts.Duties.CandidatesFor(jobId, level)?.Items ?? [];
-                ImGui.TableNextColumn();
+                Cell();
                 if (candidates.Count == 0)
                     ImGui.TextDisabled("No mission at this level");
                 else
-                    ImGui.TextDisabled("One of: " + string.Join(", ", candidates.Select(c => plugin.Facts.NameOf(c.ItemId))));
-                ImGui.TableNextColumn();
-                ImGui.TableNextColumn();
-                ImGui.TableNextColumn();
+                    DimWrapped("One of: " + string.Join(", ", candidates.Select(c => plugin.Facts.NameOf(c.ItemId))));
+                Cell();
+                Cell();
+                Cell();
                 ImGui.TextDisabled(known.Count == 0 ? "Not seen yet" : "Not in the list");
             }
 
-            ImGui.TableNextColumn();
+            Cell();
             var plan = !skipped;
             if (ImGui.Checkbox("##plan", ref plan))
             {
@@ -152,7 +181,7 @@ public sealed class MainWindow : Window
             }
             Tooltip(plan ? "Planned. Untick to leave this job out (kept for next time)." : "Not planned. Tick to include this job.");
 
-            ImGui.TableNextColumn();
+            Cell();
             if (ImGui.Checkbox("##done", ref done)) Missions.SetDone(jobId, done);
             Tooltip("Tick once turned in today, so it leaves the plan. Clears at the daily reset.");
 
@@ -173,13 +202,13 @@ public sealed class MainWindow : Window
         var blocked = plan.Gather.Count(g => !g.CanGather) + plan.Crystals.Count(g => !g.CanGather);
         var crafts = plan.Crafts.Count(c => c.LevelTooLow);
         if (plan.Gather.Count == 0 && plan.Crystals.Count == 0 && plan.Other.Count == 0)
-            ImGui.TextColored(Good, "Your bags already hold everything these missions need.");
+            WrappedColored(Good, "Your bags already hold everything these missions need.");
         else
-            ImGui.Text($"{plan.Gather.Count} item(s) to gather, {plan.Crystals.Count} crystal type(s), {plan.Other.Count} to buy or find elsewhere.");
+            ImGui.TextWrapped($"{plan.Gather.Count} item(s) to gather, {plan.Crystals.Count} crystal type(s), {plan.Other.Count} to buy or find elsewhere.");
         if (blocked > 0)
-            ImGui.TextColored(Bad, $"{blocked} item(s) you can't gather yet: level too low or zone not unlocked (red rows).");
+            WrappedColored(Bad, $"{blocked} item(s) you can't gather yet: level too low or zone not unlocked (red rows).");
         if (crafts > 0)
-            ImGui.TextColored(Warn, $"{crafts} craft(s) above your crafter level (see Crafts).");
+            WrappedColored(Warn, $"{crafts} craft(s) above your crafter level (see Crafts).");
 
         if (!ImGui.BeginTabBar("plan")) return;
         if (ImGui.BeginTabItem($"Gather ({plan.Gather.Count})###gather"))
@@ -224,12 +253,12 @@ public sealed class MainWindow : Window
         if (!ImGui.BeginTable("gather", 5 + (goButton ? 1 : 0) + (buyButton ? 1 : 0), TableFlags)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("Need", ImGuiTableColumnFlags.WidthFixed, 40);
-        ImGui.TableSetupColumn("Job", ImGuiTableColumnFlags.WidthFixed, 65);
-        ImGui.TableSetupColumn("Zone", ImGuiTableColumnFlags.WidthFixed, 170);
+        ImGui.TableSetupColumn("Need", ImGuiTableColumnFlags.WidthFixed, Scaled(40));
+        ImGui.TableSetupColumn("Job", ImGuiTableColumnFlags.WidthFixed, Scaled(65));
+        ImGui.TableSetupColumn("Zone", ImGuiTableColumnFlags.WidthFixed, Scaled(170));
         ImGui.TableSetupColumn("Notes", ImGuiTableColumnFlags.WidthStretch);
-        if (goButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 30);
-        if (buyButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 35);
+        if (goButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ActionWidth("Go"));
+        if (buyButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ActionWidth("Buy", arrow: true));
         ImGui.TableHeadersRow();
 
         var i = 0;
@@ -238,44 +267,47 @@ public sealed class MainWindow : Window
             ImGui.TableNextRow();
             ImGui.PushID(i++);
             var spot = line.Spot;
+            var vendors = line.AlsoSoldByVendor ? VendorsFor(line.ItemId) : null;
 
-            ImGui.TableNextColumn();
-            if (line.CanGather) ImGui.Text(line.Name);
-            else ImGui.TextColored(Bad, line.Name);
+            Cell();
+            if (line.CanGather) ImGui.TextWrapped(line.Name);
+            else WrappedColored(Bad, line.Name);
 
-            ImGui.TableNextColumn();
+            Cell();
             ImGui.Text(line.Needed.ToString());
 
-            ImGui.TableNextColumn();
+            Cell();
             var levelBad = line.Issues.HasFlag(GatherIssue.LevelTooLow) || line.Issues.HasFlag(GatherIssue.JobLocked);
             var jobText = $"{Jobs.Abbrev(spot.JobId)} {spot.Level}";
             if (levelBad) ImGui.TextColored(Bad, jobText);
             else ImGui.Text(jobText);
             Tooltip(line.YourLevel > 0 ? $"Your {Jobs.Abbrev(spot.JobId)} is level {line.YourLevel}." : $"You haven't unlocked {Jobs.Abbrev(spot.JobId)}.");
 
-            ImGui.TableNextColumn();
+            Cell();
             var zone = spot.Zone.Length > 0 ? spot.Zone : "?";
-            if (line.Issues.HasFlag(GatherIssue.ZoneLocked)) ImGui.TextColored(Bad, zone);
-            else ImGui.Text(zone);
+            if (line.Issues.HasFlag(GatherIssue.ZoneLocked)) WrappedColored(Bad, zone);
+            else ImGui.TextWrapped(zone);
+
+            Cell();
+            var notes = Notes(line).ToList();
+            if (vendors != null) notes.Add(VendorNote(vendors));
+            if (notes.Count > 0) DimWrapped(string.Join(" · ", notes));
             if (line.OtherSpots.Count > 0)
-                Tooltip("Also: " + string.Join("\n", line.OtherSpots
+                DimWrapped("Also: " + string.Join("; ", line.OtherSpots
                     .Select(s => $"{Jobs.Abbrev(s.JobId)} {s.Level} · {(s.Zone.Length > 0 ? s.Zone : "?")}{(s.IsTimed ? " (timed)" : "")}")
                     .Distinct()));
 
-            ImGui.TableNextColumn();
-            ImGui.TextDisabled(string.Join(" · ", Notes(line)));
-
             if (goButton)
             {
-                ImGui.TableNextColumn();
-                if (ImGui.SmallButton("Go")) plugin.TryGatherBuddy(line.Name, spot.JobId);
+                Cell();
+                if (ActionButton("Go")) plugin.TryGatherBuddy(line.Name, spot.JobId);
                 Tooltip("Find it with GatherBuddy.");
             }
 
             if (buyButton)
             {
-                ImGui.TableNextColumn();
-                if (line.AlsoSoldByVendor) DrawBuyButton(line.ItemId, line.Name);
+                Cell();
+                if (vendors != null) DrawBuyButton(line.ItemId, line.Name, vendors);
             }
 
             ImGui.PopID();
@@ -293,83 +325,91 @@ public sealed class MainWindow : Window
         if (line.Issues.HasFlag(GatherIssue.Timed)) yield return spot.Zone == "Ocean fishing" ? "Ocean fishing only" : "Timed node";
         if (line.Issues.HasFlag(GatherIssue.Hidden)) yield return "Hidden: needs a reveal";
         if (line.Issues.HasFlag(GatherIssue.Starred)) yield return $"{spot.Stars}★: needs gathering stats";
-        if (line.AlsoSoldByVendor) yield return "Also sold by vendors";
     }
 
     private void DrawOther(IReadOnlyList<OtherLine> lines)
     {
-        ImGui.TextDisabled("Not gatherable or craftable: buy it, or get it from monsters, retainers or the market board. " +
-                           "Go teleports to the nearest attuned aetheryte and flags the vendor or where the monsters are; " +
-                           "right-click it for other vendors and monsters. Monster spots are their biggest camp from players' sightings " +
-                           "(Teamcraft); ~ marks only the Hunting Log's area.");
+        DimWrapped("Not gatherable or craftable: buy it, or get it from monsters, retainers or the market board. " +
+                   "Go teleports to the nearest attuned aetheryte and flags the vendor or where the monsters are; " +
+                   "the arrow next to it lists other vendors and monsters. Monster spots are their biggest camp from players' sightings " +
+                   "(Teamcraft); ~ marks only the Hunting Log's area.");
         if (plugin.Sightings.Error is { } sightingError)
         {
+            ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Warn, sightingError);
             ImGui.SameLine();
-            if (ImGui.SmallButton("Retry##sightings")) plugin.Sightings.Retry();
+            if (ActionButton("Retry##sightings")) plugin.Sightings.Retry();
         }
         else if (plugin.Sightings.Loading)
         {
             ImGui.TextDisabled("Downloading monster spawn data (once a week)...");
         }
         var travel = plugin.Travel;
-        if (travel.Status is { } status) ImGui.TextColored(travel.Succeeded ? Good : Warn, status);
+        if (travel.Status is { } status) WrappedColored(travel.Succeeded ? Good : Warn, status);
 
         if (!ImGui.BeginTable("other", 4, TableFlags)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("Need", ImGuiTableColumnFlags.WidthFixed, 40);
-        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 30);
+        ImGui.TableSetupColumn("Need", ImGuiTableColumnFlags.WidthFixed, Scaled(40));
+        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 2f);
+        ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ActionWidth("Go", arrow: true));
         ImGui.TableHeadersRow();
         var i = 0;
         foreach (var line in lines)
         {
             ImGui.TableNextRow();
             ImGui.PushID(i++);
-            ImGui.TableNextColumn();
-            ImGui.Text(line.Name);
-            ImGui.TableNextColumn();
+            Cell();
+            ImGui.TextWrapped(line.Name);
+            Cell();
             ImGui.Text(line.Needed.ToString());
 
-            ImGui.TableNextColumn();
+            Cell();
             var lookup = plugin.Sources.Get(line.ItemId);
             var destinations = lookup.Sources is { } sources ? travel.Destinations(sources) : [];
             var best = destinations.FirstOrDefault();
             if (lookup.Loading)
             {
-                ImGui.TextDisabled(line.SoldByVendor ? "Sold by NPC vendors · looking up where..." : "Looking up where...");
+                DimWrapped(line.SoldByVendor ? "Sold by NPC vendors · looking up where..." : "Looking up where...");
             }
             else if (lookup.Error is { } error)
             {
-                ImGui.TextColored(Warn, line.SoldByVendor ? $"Sold by NPC vendors ({error})" : $"Drop or other source ({error})");
-                ImGui.SameLine();
-                if (ImGui.SmallButton("Retry")) plugin.Sources.Retry(line.ItemId);
+                WrappedColored(Warn, line.SoldByVendor ? $"Sold by NPC vendors ({error})" : $"Drop or other source ({error})");
+                if (ActionButton("Retry")) plugin.Sources.Retry(line.ItemId);
             }
             else if (best == null)
             {
-                if (line.SoldByVendor) ImGui.Text("Sold by NPC vendors");
-                else ImGui.TextColored(Warn, "No vendor or monster known: market board, retainers or other");
+                if (line.SoldByVendor) ImGui.TextWrapped("Sold by NPC vendors");
+                else WrappedColored(Warn, "No vendor or monster known: market board, retainers or other");
             }
             else
             {
                 var text = $"{(best.IsVendor ? "Buy from" : "Drops from")} {best.Who} · {best.Zone}{best.Coords}";
-                if (best.CanGo) ImGui.Text(text);
-                else ImGui.TextColored(Warn, text);
+                if (best.CanGo) ImGui.TextWrapped(text);
+                else WrappedColored(Warn, text);
                 Tooltip(string.Join("\n", destinations.Take(15).Select(Describe)) +
                         (destinations.Count > 15 ? $"\n...and {destinations.Count - 15} more" : ""));
+                if (!best.CanGo && best.Problem != null) DimWrapped($"Can't go: {best.Problem}");
+                if (best.Note != null) DimWrapped(best.Note);
+                if (destinations.Count > 1) DimWrapped($"+{destinations.Count - 1} other place(s): use the arrow.");
             }
 
-            ImGui.TableNextColumn();
+            Cell();
             if (best != null)
             {
                 if (!best.CanGo) ImGui.BeginDisabled();
-                if (ImGui.SmallButton("Go")) travel.Go(line.Name, best);
+                if (ActionButton("Go")) travel.Go(line.Name, best);
                 if (!best.CanGo) ImGui.EndDisabled();
                 if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) ImGui.OpenPopup("sources");
                 Tooltip(best.CanGo
-                    ? $"Teleport for {best.Who} in {best.Zone}{(best.Coords.Length > 0 ? " and flag the spot" : "")}. Right-click for other places."
+                    ? $"Teleport for {best.Who} in {best.Zone}{(best.Coords.Length > 0 ? " and flag the spot" : "")}."
                     : $"Nowhere you can teleport to: {best.Problem}.");
+                if (destinations.Count > 1)
+                {
+                    ImGui.SameLine();
+                    if (MoreButton()) ImGui.OpenPopup("sources");
+                    Tooltip("Other vendors and monsters.");
+                }
                 if (ImGui.BeginPopup("sources"))
                 {
                     DrawSourceMenu(line.Name, destinations);
@@ -383,7 +423,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// Whether the bags hold this row's ingredients now: "Ready to craft",
-    /// "Can craft 2 of 5 now" or what's missing, with the shortfall in the tooltip.
+    /// "Can craft 2 of 5 now" or what's missing, with the shortfall on the next line.
     /// </summary>
     private void DrawReadiness(CraftLine line)
     {
@@ -402,51 +442,72 @@ public sealed class MainWindow : Window
             return;
         }
 
-        var missing = r.Missing
-            .Select(m => $"{plugin.Facts.NameOf(m.ItemId) ?? $"Item #{m.ItemId}"}: {m.Amount} more")
-            .ToList();
         if (r.CanCraft > 0) ImGui.TextColored(Warn, $"Can craft {r.CanCraft} of {r.Crafts} now");
-        else ImGui.TextDisabled(missing.Count == 1 ? $"Missing {missing[0]}" : $"Missing {missing.Count} ingredients");
-        Tooltip("Still short for all of them:\n" + string.Join("\n", missing) +
-                "\n\nCounts what's in your bags now; rows that share an ingredient are each checked on their own.");
+        else ImGui.TextDisabled("Missing ingredients");
+        Tooltip("Counts what's in your bags now; rows that share an ingredient are each checked on their own.");
+        DimWrapped("Still need " + string.Join(", ", r.Missing
+            .Select(m => $"{m.Amount} {plugin.Facts.NameOf(m.ItemId) ?? $"Item #{m.ItemId}"}")));
     }
 
     /// <summary>The last teleport's result, on tabs that have Buy or Go buttons.</summary>
     private void DrawTravelStatus(bool show)
     {
         if (show && plugin.Travel.Status is { } status)
-            ImGui.TextColored(plugin.Travel.Succeeded ? Good : Warn, status);
+            WrappedColored(plugin.Travel.Succeeded ? Good : Warn, status);
     }
+
+    /// <summary>Which NPCs sell an item, once looked up.</summary>
+    private sealed record VendorInfo(bool Loading, string? Error, List<Destination> Vendors)
+    {
+        public Destination? Best => Vendors.FirstOrDefault();
+    }
+
+    private VendorInfo VendorsFor(uint itemId)
+    {
+        var lookup = plugin.Sources.Get(itemId);
+        if (lookup.Error is { } error) return new(false, error, []);
+        if (lookup.Sources is not { } sources) return new(true, null, []);
+        return new(false, null, plugin.Travel.Destinations(sources).Where(d => d.IsVendor).ToList());
+    }
+
+    /// <summary>The Notes text for an item NPCs also sell: where Buy would take you, or why it can't.</summary>
+    private static string VendorNote(VendorInfo v) => v switch
+    {
+        { Loading: true } => "Also sold by vendors (looking up where...)",
+        { Error: { } e } => $"Also sold by vendors ({e})",
+        { Best: null } => "Also sold by vendors (location unknown)",
+        { Best: { CanGo: false } b } => $"Also sold by vendors, none you can teleport to ({b.Problem})",
+        _ => $"Also sold by {v.Best!.Who} · {v.Best.Zone}{v.Best.Coords}",
+    };
 
     /// <summary>
     /// Buy, for an item NPCs also sell: teleports to the aetheryte nearest
-    /// the best vendor you can reach and flags the vendor. Right-click for
-    /// the other vendors.
+    /// the best vendor you can reach and flags the vendor. The arrow (or a
+    /// right-click) lists the other vendors.
     /// </summary>
-    private void DrawBuyButton(uint itemId, string itemName)
+    private void DrawBuyButton(uint itemId, string itemName, VendorInfo v)
     {
-        var lookup = plugin.Sources.Get(itemId);
-        if (lookup.Loading)
+        if (v.Loading)
         {
             ImGui.BeginDisabled();
-            ImGui.SmallButton("Buy");
+            ActionButton("Buy");
             ImGui.EndDisabled();
             Tooltip("Looking up which vendors sell it...");
             return;
         }
-        if (lookup.Error is { } error)
+        if (v.Error is { } error)
         {
-            if (ImGui.SmallButton("Buy")) plugin.Sources.Retry(itemId);
-            Tooltip($"{error}. Click to try again.");
+            if (ActionButton("Buy")) plugin.Sources.Retry(itemId);
+            Tooltip($"{error}. Select to try again.");
             return;
         }
 
-        var vendors = plugin.Travel.Destinations(lookup.Sources!).Where(d => d.IsVendor).ToList();
-        var best = vendors.FirstOrDefault();
+        var vendors = v.Vendors;
+        var best = v.Best;
         if (best is not { CanGo: true })
         {
             ImGui.BeginDisabled();
-            ImGui.SmallButton("Buy");
+            ActionButton("Buy");
             ImGui.EndDisabled();
             Tooltip(best == null
                 ? "Sold by NPCs, but no vendor's location is known."
@@ -454,11 +515,16 @@ public sealed class MainWindow : Window
             return;
         }
 
-        if (ImGui.SmallButton("Buy")) plugin.Travel.Go(itemName, best);
+        if (ActionButton("Buy")) plugin.Travel.Go(itemName, best);
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) ImGui.OpenPopup("vendors");
         Tooltip($"Teleport for {best.Who}{(best.What.Length > 0 ? $" ({best.What})" : "")} in {best.Zone}{best.Coords}" +
-                $"{(best.HasSpot ? " and flag them" : "")}." +
-                (vendors.Count > 1 ? $"\nRight-click for the other {vendors.Count - 1} vendor(s)." : ""));
+                $"{(best.HasSpot ? " and flag them" : "")}.");
+        if (vendors.Count > 1)
+        {
+            ImGui.SameLine();
+            if (MoreButton()) ImGui.OpenPopup("vendors");
+            Tooltip($"The other {vendors.Count - 1} vendor(s).");
+        }
         if (ImGui.BeginPopup("vendors"))
         {
             DrawSourceMenu(itemName, vendors);
@@ -471,6 +537,7 @@ public sealed class MainWindow : Window
         var vendor = true;
         var first = true;
         var j = 0;
+        var rowSize = new Vector2(0, plugin.Configuration.LargeControls ? ImGui.GetFrameHeight() : 0);
         foreach (var d in destinations.OrderBy(d => d.IsVendor ? 0 : 1))
         {
             if (first || d.IsVendor != vendor)
@@ -481,10 +548,10 @@ public sealed class MainWindow : Window
                 first = false;
             }
             ImGui.PushID(j++);
-            if (ImGui.Selectable($"{d.Who}{(d.What.Length > 0 ? $" ({d.What})" : "")} · {d.Zone}{d.Coords}", false,
-                    d.CanGo ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.Disabled))
+            var label = $"{d.Who}{(d.What.Length > 0 ? $" ({d.What})" : "")} · {d.Zone}{d.Coords}";
+            if (!d.CanGo && d.Problem != null) label += $" — {d.Problem}";
+            if (ImGui.Selectable(label, false, d.CanGo ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.Disabled, rowSize))
                 plugin.Travel.Go(itemName, d);
-            if (!d.CanGo) Tooltip(d.Problem!);
             ImGui.PopID();
         }
     }
@@ -501,24 +568,24 @@ public sealed class MainWindow : Window
             ImGui.TextDisabled("Nothing to craft.");
             return;
         }
-        ImGui.TextDisabled("In order: make lower steps first, they feed the later ones. " +
-                           "Craft switches to that job's gearset and opens the recipe. " +
-                           "Buy, on items NPCs sell, teleports to a vendor and flags them.");
+        DimWrapped("In order: make lower steps first, they feed the later ones. " +
+                   "Craft switches to that job's gearset and opens the recipe. " +
+                   "Buy, on items NPCs sell, teleports to a vendor and flags them; the arrow lists the other vendors.");
         var launcher = plugin.Launcher;
-        if (launcher.Status is { } status) ImGui.TextColored(launcher.Succeeded ? Good : Warn, status);
+        if (launcher.Status is { } status) WrappedColored(launcher.Succeeded ? Good : Warn, status);
         var buyButton = lines.Any(l => l.AlsoSoldByVendor);
         DrawTravelStatus(buyButton);
 
         if (!ImGui.BeginTable("crafts", buyButton ? 8 : 7, TableFlags)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
-        ImGui.TableSetupColumn("Step", ImGuiTableColumnFlags.WidthFixed, 35);
+        ImGui.TableSetupColumn("Step", ImGuiTableColumnFlags.WidthFixed, Scaled(35));
         ImGui.TableSetupColumn("Craft", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("Job", ImGuiTableColumnFlags.WidthFixed, 65);
-        ImGui.TableSetupColumn("Crafts", ImGuiTableColumnFlags.WidthFixed, 45);
-        ImGui.TableSetupColumn("Makes", ImGuiTableColumnFlags.WidthFixed, 45);
+        ImGui.TableSetupColumn("Job", ImGuiTableColumnFlags.WidthFixed, Scaled(65));
+        ImGui.TableSetupColumn("Crafts", ImGuiTableColumnFlags.WidthFixed, Scaled(45));
+        ImGui.TableSetupColumn("Makes", ImGuiTableColumnFlags.WidthFixed, Scaled(45));
         ImGui.TableSetupColumn("Notes", ImGuiTableColumnFlags.WidthStretch);
-        if (buyButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 35);
-        ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 50);
+        if (buyButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ActionWidth("Buy", arrow: true));
+        ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ActionWidth("Craft"));
         ImGui.TableHeadersRow();
         var currentJob = CraftLauncher.CurrentJob;
         var i = 0;
@@ -526,39 +593,36 @@ public sealed class MainWindow : Window
         {
             ImGui.TableNextRow();
             ImGui.PushID(i++);
-            ImGui.TableNextColumn();
+            var vendors = line.AlsoSoldByVendor ? VendorsFor(line.ItemId) : null;
+            Cell();
             ImGui.Text(line.Step.ToString());
-            ImGui.TableNextColumn();
-            ImGui.Text(line.Name);
-            ImGui.TableNextColumn();
+            Cell();
+            ImGui.TextWrapped(line.Name);
+            Cell();
             var job = $"{Jobs.Abbrev(line.JobId)} {line.RecipeLevel}";
             if (line.LevelTooLow) ImGui.TextColored(Bad, job);
             else ImGui.Text(job);
-            ImGui.TableNextColumn();
+            Cell();
             ImGui.Text(line.Crafts.ToString());
-            ImGui.TableNextColumn();
+            Cell();
             ImGui.Text(line.Makes.ToString());
-            ImGui.TableNextColumn();
+            Cell();
             DrawReadiness(line);
             var notes = new List<string>();
             if (line.LevelTooLow)
                 notes.Add(line.YourLevel > 0 ? $"Your {Jobs.Abbrev(line.JobId)} is {line.YourLevel}" : $"{Jobs.Abbrev(line.JobId)} not unlocked");
-            if (line.AlsoSoldByVendor) notes.Add("Also sold by vendors");
-            if (notes.Count > 0)
-            {
-                ImGui.SameLine();
-                ImGui.TextDisabled("· " + string.Join(" · ", notes));
-            }
+            if (vendors != null) notes.Add(VendorNote(vendors));
+            if (notes.Count > 0) DimWrapped(string.Join(" · ", notes));
 
             if (buyButton)
             {
-                ImGui.TableNextColumn();
-                if (line.AlsoSoldByVendor) DrawBuyButton(line.ItemId, line.Name);
+                Cell();
+                if (vendors != null) DrawBuyButton(line.ItemId, line.Name, vendors);
             }
 
-            ImGui.TableNextColumn();
+            Cell();
             if (launcher.IsBusy) ImGui.BeginDisabled();
-            if (ImGui.SmallButton("Craft")) launcher.Start(line);
+            if (ActionButton("Craft")) launcher.Start(line);
             if (launcher.IsBusy) ImGui.EndDisabled();
             Tooltip(currentJob == line.JobId
                 ? "Open this recipe in the crafting log."
@@ -576,24 +640,70 @@ public sealed class MainWindow : Window
             ImGui.TextDisabled("Nothing taken from your bags.");
             return;
         }
-        ImGui.TextDisabled("Already in your inventory, crystal bag, saddlebag or armoury chest, so left off the lists.");
+        DimWrapped("Already in your inventory, crystal bag, saddlebag or armoury chest, so left off the lists.");
         if (!ImGui.BeginTable("covered", 3, TableFlags)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("Using", ImGuiTableColumnFlags.WidthFixed, 50);
-        ImGui.TableSetupColumn("Held", ImGuiTableColumnFlags.WidthFixed, 50);
+        ImGui.TableSetupColumn("Using", ImGuiTableColumnFlags.WidthFixed, Scaled(50));
+        ImGui.TableSetupColumn("Held", ImGuiTableColumnFlags.WidthFixed, Scaled(50));
         ImGui.TableHeadersRow();
         foreach (var line in lines)
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.Text(line.Name);
+            ImGui.TextWrapped(line.Name);
             ImGui.TableNextColumn();
             ImGui.Text(line.Used.ToString());
             ImGui.TableNextColumn();
             ImGui.Text(line.Held.ToString());
         }
         ImGui.EndTable();
+    }
+
+    // --- Sizing and controls -------------------------------------------------
+
+    /// <summary>A width in unscaled pixels, grown with Dalamud's font scale.</summary>
+    private static float Scaled(float px) => px * ImGuiHelpers.GlobalScale;
+
+    /// <summary>Narrowest button, so short labels like "Go" are still easy to hit.</summary>
+    private float MinButtonWidth => plugin.Configuration.LargeControls ? Scaled(52) : 0;
+
+    private float ButtonWidth(string label)
+    {
+        var visible = label.Split("##")[0];
+        return Math.Max(ImGui.CalcTextSize(visible).X + ImGui.GetStyle().FramePadding.X * 2, MinButtonWidth);
+    }
+
+    /// <summary>Width of a button column: the button, plus the arrow beside it when there can be one.</summary>
+    private float ActionWidth(string label, bool arrow = false) =>
+        ButtonWidth(label) + (arrow ? ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight() : 0);
+
+    private bool ActionButton(string label) => ImGui.Button(label, new Vector2(ButtonWidth(label), 0));
+
+    /// <summary>Opens a row's list of other places: the touch- and controller-friendly right-click.</summary>
+    private static bool MoreButton() => ImGui.ArrowButton("##more", ImGuiDir.Down);
+
+    private static float CheckboxWidth(string header) => Math.Max(ImGui.CalcTextSize(header).X, ImGui.GetFrameHeight());
+
+    /// <summary>Next table cell, with text lined up with the buttons and checkboxes in the row.</summary>
+    private static void Cell()
+    {
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+    }
+
+    private static void DimWrapped(string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.TextDisabled));
+        ImGui.TextWrapped(text);
+        ImGui.PopStyleColor();
+    }
+
+    private static void WrappedColored(Vector4 color, string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, color);
+        ImGui.TextWrapped(text);
+        ImGui.PopStyleColor();
     }
 
     private static void Tooltip(string text)
