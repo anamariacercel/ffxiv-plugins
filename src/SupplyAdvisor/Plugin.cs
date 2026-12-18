@@ -20,12 +20,16 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static IChatGui Chat { get; private set; } = null!;
     [PluginService] internal static ICondition Condition { get; private set; } = null!;
+    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     public Configuration Configuration { get; }
     internal GameFacts Facts { get; }
     internal MissionService Missions { get; }
     internal CraftLauncher Launcher { get; }
+    internal SourceService Sources { get; }
+    internal SightingService Sightings { get; }
+    internal Travel Travel { get; }
 
     private readonly WindowSystem windows = new("SupplyAdvisor");
     private readonly MainWindow mainWindow;
@@ -38,6 +42,9 @@ public sealed class Plugin : IDalamudPlugin
         Log.Information($"Supply Advisor: {Facts.RecipeCount} recipes, {Facts.GatherableCount} gatherable items loaded.");
         Missions = new MissionService(Framework, this);
         Launcher = new CraftLauncher(Framework, Condition);
+        Sources = new SourceService();
+        Sightings = new SightingService(PluginInterface.GetPluginConfigDirectory());
+        Travel = new Travel(Facts, Sightings, Condition);
 
         mainWindow = new MainWindow(this);
         configWindow = new ConfigWindow(this);
@@ -63,6 +70,8 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(Command);
         Missions.Dispose();
         Launcher.Dispose();
+        Sources.Dispose();
+        Sightings.Dispose();
     }
 
     private void OnCommand(string command, string args)

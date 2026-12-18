@@ -287,28 +287,118 @@ public sealed class MainWindow : Window
         if (line.AlsoSoldByVendor) yield return "Also sold by vendors";
     }
 
-    private static void DrawOther(IReadOnlyList<OtherLine> lines)
+    private void DrawOther(IReadOnlyList<OtherLine> lines)
     {
-        ImGui.TextDisabled("Not gatherable or craftable: buy it, or get it from monsters, retainers or the market board.");
-        if (!ImGui.BeginTable("other", 3, TableFlags)) return;
+        ImGui.TextDisabled("Not gatherable or craftable: buy it, or get it from monsters, retainers or the market board. " +
+                           "Go teleports to the nearest attuned aetheryte and flags the vendor or where the monsters are; " +
+                           "right-click it for other vendors and monsters. Monster spots are their biggest camp from players' sightings " +
+                           "(Teamcraft); ~ marks only the Hunting Log's area.");
+        if (plugin.Sightings.Error is { } sightingError)
+        {
+            ImGui.TextColored(Warn, sightingError);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Retry##sightings")) plugin.Sightings.Retry();
+        }
+        else if (plugin.Sightings.Loading)
+        {
+            ImGui.TextDisabled("Downloading monster spawn data (once a week)...");
+        }
+        var travel = plugin.Travel;
+        if (travel.Status is { } status) ImGui.TextColored(travel.Succeeded ? Good : Warn, status);
+
+        if (!ImGui.BeginTable("other", 4, TableFlags)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Need", ImGuiTableColumnFlags.WidthFixed, 40);
-        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, 260);
+        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 30);
         ImGui.TableHeadersRow();
+        var i = 0;
         foreach (var line in lines)
         {
             ImGui.TableNextRow();
+            ImGui.PushID(i++);
             ImGui.TableNextColumn();
             ImGui.Text(line.Name);
             ImGui.TableNextColumn();
             ImGui.Text(line.Needed.ToString());
+
             ImGui.TableNextColumn();
-            if (line.SoldByVendor) ImGui.Text("Sold by NPC vendors");
-            else ImGui.TextColored(Warn, "Drop or other source (market board)");
+            var lookup = plugin.Sources.Get(line.ItemId);
+            var destinations = lookup.Sources is { } sources ? travel.Destinations(sources) : [];
+            var best = destinations.FirstOrDefault();
+            if (lookup.Loading)
+            {
+                ImGui.TextDisabled(line.SoldByVendor ? "Sold by NPC vendors · looking up where..." : "Looking up where...");
+            }
+            else if (lookup.Error is { } error)
+            {
+                ImGui.TextColored(Warn, line.SoldByVendor ? $"Sold by NPC vendors ({error})" : $"Drop or other source ({error})");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Retry")) plugin.Sources.Retry(line.ItemId);
+            }
+            else if (best == null)
+            {
+                if (line.SoldByVendor) ImGui.Text("Sold by NPC vendors");
+                else ImGui.TextColored(Warn, "No vendor or monster known: market board, retainers or other");
+            }
+            else
+            {
+                var text = $"{(best.IsVendor ? "Buy from" : "Drops from")} {best.Who} · {best.Zone}{best.Coords}";
+                if (best.CanGo) ImGui.Text(text);
+                else ImGui.TextColored(Warn, text);
+                Tooltip(string.Join("\n", destinations.Take(15).Select(Describe)) +
+                        (destinations.Count > 15 ? $"\n...and {destinations.Count - 15} more" : ""));
+            }
+
+            ImGui.TableNextColumn();
+            if (best != null)
+            {
+                if (!best.CanGo) ImGui.BeginDisabled();
+                if (ImGui.SmallButton("Go")) travel.Go(line.Name, best);
+                if (!best.CanGo) ImGui.EndDisabled();
+                if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) ImGui.OpenPopup("sources");
+                Tooltip(best.CanGo
+                    ? $"Teleport for {best.Who} in {best.Zone}{(best.Coords.Length > 0 ? " and flag the spot" : "")}. Right-click for other places."
+                    : $"Nowhere you can teleport to: {best.Problem}.");
+                if (ImGui.BeginPopup("sources"))
+                {
+                    DrawSourceMenu(line.Name, destinations);
+                    ImGui.EndPopup();
+                }
+            }
+            ImGui.PopID();
         }
         ImGui.EndTable();
     }
+
+    private void DrawSourceMenu(string itemName, List<Destination> destinations)
+    {
+        var vendor = true;
+        var first = true;
+        var j = 0;
+        foreach (var d in destinations.OrderBy(d => d.IsVendor ? 0 : 1))
+        {
+            if (first || d.IsVendor != vendor)
+            {
+                if (!first) ImGui.Separator();
+                ImGui.TextDisabled(d.IsVendor ? "Vendors" : "Monsters");
+                vendor = d.IsVendor;
+                first = false;
+            }
+            ImGui.PushID(j++);
+            if (ImGui.Selectable($"{d.Who}{(d.What.Length > 0 ? $" ({d.What})" : "")} · {d.Zone}{d.Coords}", false,
+                    d.CanGo ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.Disabled))
+                plugin.Travel.Go(itemName, d);
+            if (!d.CanGo) Tooltip(d.Problem!);
+            ImGui.PopID();
+        }
+    }
+
+    private static string Describe(Destination d) =>
+        $"{(d.IsVendor ? "Vendor" : "Monster")}: {d.Who}{(d.What.Length > 0 ? $" ({d.What})" : "")} · {d.Zone}{d.Coords}" +
+        (d.Note != null ? $" [{d.Note}]" : "") +
+        (d.Problem != null ? $" — {d.Problem}" : "");
 
     private void DrawCrafts(IReadOnlyList<CraftLine> lines)
     {

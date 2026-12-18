@@ -30,6 +30,10 @@ internal sealed class GameFacts : IItemFacts
     private readonly Dictionary<uint, List<Recipe>> recipes;
     private readonly HashSet<uint> vendorItems;
     private readonly Dictionary<uint, List<uint>> aetherytesByTerritory;
+    private readonly Dictionary<uint, (float X, float Y)> aetherytePositions;
+    private readonly Dictionary<uint, Place?> places = [];
+    private Dictionary<uint, List<(uint Zone, uint Area)>>? huntingLog;
+    private readonly Dictionary<uint, Dictionary<uint, (float X, float Y)>> areaLabels = [];
 
     /// <param name="data">The game's sheets: Dalamud's <c>IDataManager.Excel</c>.</param>
     public GameFacts(ExcelModule data)
@@ -42,6 +46,8 @@ internal sealed class GameFacts : IItemFacts
             .Where(a => a.IsAetheryte && a.Territory.RowId != 0)
             .GroupBy(a => a.Territory.RowId)
             .ToDictionary(g => g.Key, g => g.Select(a => a.RowId).ToList());
+        AddCityShards(data, aetherytesByTerritory);
+        aetherytePositions = BuildAetherytePositions(data);
         Duties = BuildDuties(data);
     }
 
@@ -81,6 +87,161 @@ internal sealed class GameFacts : IItemFacts
         var via = ReachedFrom.GetValueOrDefault(territoryId, territoryId);
         if (!aetherytesByTerritory.TryGetValue(via, out var aetherytes)) return ZoneAccess.Unknown;
         return aetherytes.Any(isAetheryteUnlocked) ? ZoneAccess.Unlocked : ZoneAccess.Locked;
+    }
+
+    /// <summary>
+    /// The open-world zone a PlaceName (as Garland Tools gives it) stands for.
+    /// InDuty when the only match is instanced: a dungeon or trial.
+    /// </summary>
+    public Place? PlaceFor(uint placeNameId)
+    {
+        if (placeNameId == 0) return null;
+        if (places.TryGetValue(placeNameId, out var known)) return known;
+        Place? place = null;
+        if (data.GetSheet<PlaceName>().TryGetRow(placeNameId, out var placeName))
+        {
+            var name = placeName.Name.ExtractText();
+            var candidates = data.GetSheet<TerritoryType>()
+                .Where(t => t.PlaceName.RowId == placeNameId && t.Map.RowId != 0)
+                .Select(t => (t.RowId, MapId: t.Map.RowId, InDuty: t.ContentFinderCondition.RowId != 0))
+                .ToList();
+            // An open-world zone with an aetheryte to teleport to, then any open-world zone, then a duty.
+            var best = candidates
+                .OrderBy(t => t.InDuty)
+                .ThenBy(t => aetherytesByTerritory.ContainsKey(ReachedFrom.GetValueOrDefault(t.RowId, t.RowId)) ? 0 : 1)
+                .ThenBy(t => t.RowId)
+                .Select(t => (Found: true, t.RowId, t.MapId, t.InDuty))
+                .FirstOrDefault();
+            if (best.Found) place = new Place(best.RowId, best.MapId, placeNameId, name, best.InDuty);
+        }
+        places[placeNameId] = place;
+        return place;
+    }
+
+    /// <summary>
+    /// The attuned aetheryte to teleport to for a spot in a zone: the nearest
+    /// one when the spot's map coordinates are known, else the zone's main one.
+    /// Null when none is attuned or the zone has none.
+    /// </summary>
+    public uint? AetheryteFor(uint territoryId, float? x, float? y, Func<uint, bool> isAetheryteUnlocked)
+    {
+        var via = ReachedFrom.GetValueOrDefault(territoryId, territoryId);
+        if (!aetherytesByTerritory.TryGetValue(via, out var aetherytes)) return null;
+        var open = aetherytes.Where(isAetheryteUnlocked).ToList();
+        if (open.Count == 0) return null;
+        if (via != territoryId || x is not { } px || y is not { } py) return open[0];
+        return open
+            .OrderBy(a => aetherytePositions.TryGetValue(a, out var p)
+                ? (p.X - px) * (p.X - px) + (p.Y - py) * (p.Y - py)
+                : float.MaxValue)
+            .First();
+    }
+
+    /// <summary>
+    /// Where the Hunting Log says a monster lives in a zone: the map label of
+    /// that area (Bluefog, Dalamud's Talons...), in map coordinates. Only an
+    /// approximation of the spawn, and only for monsters in the log.
+    /// </summary>
+    public (string Area, float X, float Y)? HuntingLogSpot(uint bnpcNameId, Place place)
+    {
+        huntingLog ??= BuildHuntingLog(data);
+        if (!huntingLog.TryGetValue(bnpcNameId, out var entries)) return null;
+        var labels = AreaLabels(place.MapId);
+        foreach (var (zone, area) in entries)
+        {
+            if (zone != place.PlaceNameId || !labels.TryGetValue(area, out var at)) continue;
+            var name = data.GetSheet<PlaceName>().TryGetRow(area, out var p) ? p.Name.ExtractText() : "";
+            return (name, at.X, at.Y);
+        }
+        return null;
+    }
+
+    /// <summary>BNpcName to (zone, area) pairs from the Hunting Log, Grand Company and class logs alike.</summary>
+    private static Dictionary<uint, List<(uint, uint)>> BuildHuntingLog(ExcelModule data)
+    {
+        var result = new Dictionary<uint, List<(uint, uint)>>();
+        foreach (var row in data.GetSheet<MonsterNoteTarget>())
+        {
+            var name = row.BNpcName.RowId;
+            if (name == 0) continue;
+            for (var i = 0; i < row.PlaceNameZone.Count && i < row.PlaceNameLocation.Count; i++)
+            {
+                var zone = row.PlaceNameZone[i].RowId;
+                var area = row.PlaceNameLocation[i].RowId;
+                if (zone == 0 || area == 0) continue;
+                if (!result.TryGetValue(name, out var list)) result[name] = list = [];
+                if (!list.Contains((zone, area))) list.Add((zone, area));
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Area name labels on a map: PlaceName to its first label's position.</summary>
+    private Dictionary<uint, (float X, float Y)> AreaLabels(uint mapId)
+    {
+        if (areaLabels.TryGetValue(mapId, out var known)) return known;
+        var labels = new Dictionary<uint, (float, float)>();
+        if (data.GetSheet<Map>().TryGetRow(mapId, out var map) && map.MapMarkerRange != 0 && map.SizeFactor > 0 &&
+            data.GetSubrowSheet<MapMarker>().TryGetRow(map.MapMarkerRange, out var rows))
+        {
+            var scale = map.SizeFactor / 100f;
+            foreach (var marker in rows)
+            {
+                if (marker.PlaceNameSubtext.RowId != 0)
+                    labels.TryAdd(marker.PlaceNameSubtext.RowId, (ToMapCoord(marker.X, scale), ToMapCoord(marker.Y, scale)));
+            }
+        }
+        areaLabels[mapId] = labels;
+        return labels;
+    }
+
+    /// <summary>Map marker positions are in 2048-pixel map texture space.</summary>
+    private static float ToMapCoord(short pixel, float scale) => pixel / 2048f * 41f / scale + 1f;
+
+    public string AetheryteName(uint aetheryteId) =>
+        data.GetSheet<Aetheryte>().TryGetRow(aetheryteId, out var a)
+            ? a.PlaceName.ValueNullable?.Name.ExtractText() ?? $"Aetheryte #{aetheryteId}"
+            : $"Aetheryte #{aetheryteId}";
+
+    /// <summary>
+    /// City districts with only aethernet shards (Limsa Lominsa Lower Decks,
+    /// Old Gridania...) are reached from their city's aetheryte.
+    /// </summary>
+    private static void AddCityShards(ExcelModule data, Dictionary<uint, List<uint>> byTerritory)
+    {
+        var sheet = data.GetSheet<Aetheryte>();
+        var mainByGroup = sheet
+            .Where(a => a.IsAetheryte && a.AethernetGroup != 0 && a.Territory.RowId != 0)
+            .GroupBy(a => a.AethernetGroup)
+            .ToDictionary(g => g.Key, g => g.First().RowId);
+        foreach (var shard in sheet)
+        {
+            if (shard.IsAetheryte || shard.AethernetGroup == 0 || shard.Territory.RowId == 0) continue;
+            if (byTerritory.ContainsKey(shard.Territory.RowId)) continue;
+            if (mainByGroup.TryGetValue(shard.AethernetGroup, out var main))
+                byTerritory[shard.Territory.RowId] = [main];
+        }
+    }
+
+    /// <summary>Each aetheryte's place on its zone map, in map coordinates, from the map markers.</summary>
+    private static Dictionary<uint, (float X, float Y)> BuildAetherytePositions(ExcelModule data)
+    {
+        // MapMarker.DataType 3: the marker is an aetheryte, DataKey its Aetheryte row.
+        const byte AetheryteMarker = 3;
+        var result = new Dictionary<uint, (float, float)>();
+        var markers = data.GetSubrowSheet<MapMarker>();
+        foreach (var map in data.GetSheet<Map>())
+        {
+            if (map.MapMarkerRange == 0 || !markers.TryGetRow(map.MapMarkerRange, out var rows)) continue;
+            var scale = map.SizeFactor / 100f;
+            if (scale <= 0) continue;
+            foreach (var marker in rows)
+            {
+                if (marker.DataType != AetheryteMarker || marker.DataKey.RowId == 0) continue;
+                result.TryAdd(marker.DataKey.RowId, (ToMapCoord(marker.X, scale), ToMapCoord(marker.Y, scale)));
+            }
+        }
+        return result;
     }
 
     // GatheringType rows: 0 Mining, 1 Quarrying, 2 Logging, 3 Harvesting.
@@ -230,3 +391,7 @@ internal sealed class GameFacts : IItemFacts
         return new SupplyDuties(cells);
     }
 }
+
+/// <summary>A zone found from its PlaceName.</summary>
+/// <param name="InDuty">Only in an instanced duty: no teleport there.</param>
+internal sealed record Place(uint TerritoryId, uint MapId, uint PlaceNameId, string Zone, bool InDuty);

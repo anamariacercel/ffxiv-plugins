@@ -1,0 +1,140 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace SupplyAdvisor.Core;
+
+/// <summary>An NPC that sells an item for gil.</summary>
+/// <param name="PlaceNameId">The PlaceName row of the zone the NPC stands in.</param>
+/// <param name="X">Map coordinate, as the in-game map shows it; null when unknown.</param>
+public sealed record VendorSource(uint NpcId, string Name, string Title, uint PlaceNameId, float? X, float? Y);
+
+/// <summary>A monster that drops an item.</summary>
+/// <param name="MobId">Garland's id: BNpcBase row × 10^10 + BNpcName row.</param>
+/// <param name="Level">As Garland Tools gives it: a number or a range such as "24 - 26".</param>
+/// <param name="PlaceNameId">The PlaceName row of the zone the monster lives in.</param>
+public sealed record MobSource(ulong MobId, string Name, string Level, uint PlaceNameId)
+{
+    /// <summary>Only spawns for a quest: you can't farm it.</summary>
+    public bool QuestOnly { get; init; }
+
+    /// <summary>The BNpcName row: the name the Hunting Log and Teamcraft know the monster by.</summary>
+    public uint NameId => (uint)(MobId % 10_000_000_000UL);
+
+    /// <summary>The lowest level in <see cref="Level"/>, for sorting; int.MaxValue when unreadable.</summary>
+    public int MinLevel
+    {
+        get
+        {
+            var first = Level.Split('-', StringSplitOptions.TrimEntries)[0];
+            return int.TryParse(first, NumberStyles.Integer, CultureInfo.InvariantCulture, out var l) ? l : int.MaxValue;
+        }
+    }
+}
+
+/// <summary>Where to buy an item or which monsters drop it.</summary>
+public sealed record ItemSources(IReadOnlyList<VendorSource> Vendors, IReadOnlyList<MobSource> Mobs)
+{
+    public static readonly ItemSources None = new([], []);
+}
+
+/// <summary>
+/// Reads Garland Tools' item document (GET /db/doc/item/en/3/{id}.json). The
+/// game's own sheets have no drop tables, and only partly place shop NPCs, so
+/// vendors and monsters both come from there. The item lists the NPC and
+/// monster ids; their names and zones are in the document's "partials".
+/// </summary>
+public static class GarlandParser
+{
+    /// <summary>
+    /// Adds what a monster's own page (GET /db/doc/mob/en/2/{id}.json) says
+    /// to a monster from an item's page: whether it only spawns for a quest.
+    /// The page's "coords" are not used: they average every spawn point, so
+    /// for a monster with several camps they fall between them, where none are.
+    /// </summary>
+    public static MobSource WithMobPage(MobSource mob, string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty("mob", out var m)) return mob;
+        return mob with { QuestOnly = Number(m, "quest") is > 0 };
+    }
+
+    public static ItemSources Parse(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("item", out var item)) return ItemSources.None;
+
+        var vendorIds = Ids(item, "vendors");
+        var mobIds = Ids(item, "drops");
+        var npcs = new Dictionary<ulong, JsonElement>();
+        var mobs = new Dictionary<ulong, JsonElement>();
+        if (root.TryGetProperty("partials", out var partials) && partials.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var p in partials.EnumerateArray())
+            {
+                if (!p.TryGetProperty("obj", out var obj) || !p.TryGetProperty("type", out var type)) continue;
+                if (Number(obj, "i") is not { } id) continue;
+                switch (type.GetString())
+                {
+                    case "npc": npcs[(ulong)id] = obj; break;
+                    case "mob": mobs[(ulong)id] = obj; break;
+                }
+            }
+        }
+
+        var vendors = new List<VendorSource>();
+        foreach (var id in vendorIds)
+        {
+            if (!npcs.TryGetValue(id, out var npc)) continue;
+            float? x = null, y = null;
+            if (npc.TryGetProperty("c", out var c) && c.ValueKind == JsonValueKind.Array && c.GetArrayLength() >= 2)
+            {
+                x = (float?)Number(c[0]);
+                y = (float?)Number(c[1]);
+            }
+            vendors.Add(new VendorSource(
+                (uint)id,
+                Text(npc, "n"),
+                Text(npc, "t"),
+                (uint)(Number(npc, "l") ?? 0),
+                x,
+                y));
+        }
+
+        var drops = new List<MobSource>();
+        foreach (var id in mobIds)
+        {
+            if (!mobs.TryGetValue(id, out var mob)) continue;
+            drops.Add(new MobSource(id, Text(mob, "n"), Text(mob, "l"), (uint)(Number(mob, "z") ?? 0)));
+        }
+
+        return new ItemSources(vendors, drops);
+    }
+
+    private static List<ulong> Ids(JsonElement item, string name)
+    {
+        var ids = new List<ulong>();
+        if (!item.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array) return ids;
+        foreach (var e in list.EnumerateArray())
+        {
+            if (Number(e) is { } d && d >= 0) ids.Add((ulong)d);
+        }
+        return ids;
+    }
+
+    private static string Text(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var v)
+            ? v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : v.ToString()
+            : "";
+
+    private static double? Number(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var v) ? Number(v) : null;
+
+    /// <summary>Garland mixes numbers and numeric strings ("5.9"): read either.</summary>
+    private static double? Number(JsonElement v) => v.ValueKind switch
+    {
+        JsonValueKind.Number => v.GetDouble(),
+        JsonValueKind.String when double.TryParse(v.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) => d,
+        _ => null,
+    };
+}

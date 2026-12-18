@@ -1,11 +1,14 @@
+using System.Numerics;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 
 namespace SupplyAdvisor;
 
 /// <summary>
-/// The only things the plugin does in the game: change gearset and open or
-/// close the crafting log. Call only from the framework (UI or update) thread.
+/// The only things the plugin does in the game: change gearset, open or close
+/// the crafting log, teleport and place a map flag, each on a button press.
+/// Call only from the framework (UI or update) thread.
 /// </summary>
 internal static unsafe class GameActions
 {
@@ -42,5 +45,19 @@ internal static unsafe class GameActions
     {
         var agent = AgentRecipeNote.Instance();
         if (agent != null) agent->Hide();
+    }
+
+    /// <summary>Starts a teleport to an attuned aetheryte, as the Teleport window does (it costs gil).</summary>
+    public static bool Teleport(uint aetheryteId)
+    {
+        var telepo = Telepo.Instance();
+        return telepo != null && telepo->Teleport(aetheryteId, 0);
+    }
+
+    /// <summary>Puts the map flag on a spot, given in world coordinates (Y unused).</summary>
+    public static void SetFlag(uint territoryId, uint mapId, Vector3 worldPosition)
+    {
+        var agent = AgentMap.Instance();
+        if (agent != null) agent->SetFlagMapMarker(territoryId, mapId, worldPosition);
     }
 }

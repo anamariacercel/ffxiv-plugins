@@ -189,7 +189,7 @@ The window has these tabs:
 |---|---|
 | Gather | Item, amount, job and level, zone, notes. Red rows you can't gather yet. **Go** sends the item to GatherBuddy if installed. |
 | Crystals | Shards, crystals and clusters, kept apart. |
-| Buy / other | Ingredients nobody gathers: NPC vendor items and monster drops. |
+| Buy / other | Ingredients nobody gathers: NPC vendor items and monster drops, with the nearest vendor or the monsters that drop them. **Go** teleports you there and flags the vendor or the monsters on the map; right-click it to pick another vendor or monster. |
 | Crafts | The crafts on the way, in order, flagged when above your crafter level. **Craft** switches to that job's gearset and opens the recipe in the crafting log. |
 | From your bags | What the plan takes from your bags instead. |
 
@@ -197,9 +197,25 @@ The window has these tabs:
 another job, it closes it first, since the game won't change job while it's
 open. It won't switch mid-synthesis, in combat, while gathering or casting.
 
+**Go** on Buy / other teleports to the nearest attuned aetheryte (it costs gil,
+as usual) and puts the map flag on the vendor or the monsters; if you're already
+in that zone it only sets the flag. A monster's spot comes from where players
+have seen it ([Teamcraft](https://ffxivteamcraft.com)'s monster data, about
+10 MB, downloaded once and refreshed weekly): the sightings in its zone are
+grouped into camps, and the flag goes on a real sighting in the middle of the
+biggest camp. Monsters nobody reported fall back to the area the Hunting Log
+names (Bluefog, Raincatcher Gully...), flagged at that area's map label and shown
+with a `~`; that is only roughly where they are. Monsters with neither get a
+teleport to their zone and no flag. Where vendors stand and which monsters drop
+what isn't in the game's own data, so it is looked up once per item, and once per
+monster, from [Garland Tools](https://www.garlandtools.org) (only item and monster
+ids are sent). Garland's own monster coordinates aren't used: they average every
+spawn point, so for a monster with several camps they land between them. Drops
+inside dungeons and from quest-only monsters are listed but not offered.
+
 In the mission list, untick **Plan** to leave a job out (remembered), and tick
 **Done** once you've turned it in (clears at the reset). Missions are never
-turned in for you: apart from the **Craft** button, the plugin only reads.
+turned in for you: apart from the **Craft** and **Go** buttons, the plugin only reads.
 
 The saddlebag is only visible to plugins after you open it once per session.
 
