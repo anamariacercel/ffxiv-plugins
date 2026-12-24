@@ -40,6 +40,23 @@ public sealed class SupplyDuties
     }
 
     /// <summary>
+    /// The level of the cell a job's mission item comes from: the highest one
+    /// at or below <paramref name="maxLevel"/> that asks for it. The mission's
+    /// rewards follow this level, not the character's. Null when no cell has it.
+    /// </summary>
+    public int? LevelOf(uint jobId, uint itemId, int maxLevel)
+    {
+        int? best = null;
+        foreach (var cell in cells.Values)
+        {
+            if (cell.JobId != jobId || cell.Level > maxLevel) continue;
+            if (!cell.Items.Any(i => i.ItemId == itemId)) continue;
+            if (best is null || cell.Level > best) best = cell.Level;
+        }
+        return best;
+    }
+
+    /// <summary>
     /// Finds the day's missions in text the game is showing (the Timers
     /// window's supply detail, for example). Each string holding a mission
     /// item's name is one job's mission.

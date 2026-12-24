@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Jobs, the supply mission table and the mission day: shared with Supply Advisor. -->
+    <ProjectReference Include="..\SupplyAdvisor.Core\SupplyAdvisor.Core.csproj" />
+  </ItemGroup>
+
+</Project>

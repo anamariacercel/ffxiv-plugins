@@ -1,4 +1,4 @@
-# Builds all three plugins when you push a version tag (v0.2.0, v1.0.3, ...),
+# Builds all the plugins when you push a version tag (v0.2.0, v1.0.3, ...),
 # attaches their zips to a GitHub Release, and updates repo.json on main so
 # Dalamud offers the new version to everyone using the custom repository.
 name: Release
@@ -14,7 +14,7 @@ jobs:
   release:
     runs-on: windows-latest
     env:
-      PLUGINS: FarmAdvisor BagAdvisor SupplyAdvisor
+      PLUGINS: FarmAdvisor BagAdvisor SupplyAdvisor LevelAdvisor
     steps:
       - uses: actions/checkout@v4
         with:

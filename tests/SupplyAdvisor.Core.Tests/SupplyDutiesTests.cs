@@ -31,6 +31,15 @@ public class SupplyDutiesTests
     }
 
     [Fact]
+    public void Level_of_a_mission_item_is_its_highest_cell_at_or_below_the_level()
+    {
+        Assert.Equal(50, Duties().LevelOf(Jobs.Carpenter, 3, 60));
+        Assert.Null(Duties().LevelOf(Jobs.Carpenter, 3, 49));
+        Assert.Equal(1, Duties().LevelOf(Jobs.Miner, 10, 30));
+        Assert.Null(Duties().LevelOf(Jobs.Botanist, 10, 30));
+    }
+
+    [Fact]
     public void Finds_the_days_items_in_window_text()
     {
         var texts = new[] { "Supply Mission", "Hart Guisarme", "Lv. 50", " Copper Ore ", "x10" };

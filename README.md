@@ -20,6 +20,8 @@ src/BagAdvisor.Core/    Bag Advisor logic: verdicts, saddlebag stash planner, /i
 src/BagAdvisor/         Bag Advisor plugin: reads bags, moves items, ImGui windows (net10.0)
 src/SupplyAdvisor.Core/ Supply Advisor logic: recipe walk, bag netting, level/zone checks (net8.0)
 src/SupplyAdvisor/      Supply Advisor plugin: game data, missions, bags, ImGui windows (net10.0)
+src/LevelAdvisor.Core/  Level Advisor logic: EXP table, leveling route planner, calibration (net8.0)
+src/LevelAdvisor/       Level Advisor plugin: nodes and EXP from game data, EXP tracking, ImGui windows (net10.0)
 tests/                  xUnit tests for the Core projects
 docs/SCORING.md         Ranking rules, shared with the planned web tool
 ```
@@ -37,18 +39,19 @@ dotnet test FarmAdvisor.sln
 dotnet build src/FarmAdvisor -c Release
 dotnet build src/BagAdvisor -c Release
 dotnet build src/SupplyAdvisor -c Release
+dotnet build src/LevelAdvisor -c Release
 ```
 
 ## Install from the custom repository
 
-All three plugins install from one custom plugin repository, `repo.json` in
+All the plugins install from one custom plugin repository, `repo.json` in
 this repo:
 
 1. In game: `/xlsettings` → **Experimental** → **Custom Plugin Repositories**,
    paste `https://raw.githubusercontent.com/<owner>/<repo>/main/repo.json`
    (your GitHub user and repo name), tick it, and save.
-2. `/xlplugins` → **All Plugins**: Farm Advisor, Bag Advisor and Supply
-   Advisor appear there. Install the ones you want.
+2. `/xlplugins` → **All Plugins**: Farm Advisor, Bag Advisor, Supply
+   Advisor and Level Advisor appear there. Install the ones you want.
 
 If you also load them as dev plugins (below), remove those paths first: the
 same plugin can't be loaded twice.
@@ -63,14 +66,14 @@ git push origin v0.2.0
 ```
 
 The **Release** workflow (`.github/workflows/release.yml`) runs the tests,
-builds all three plugins as version 0.2.0.0, attaches `FarmAdvisor.zip`,
-`BagAdvisor.zip` and `SupplyAdvisor.zip` to a GitHub Release, and commits the
+builds all the plugins as version 0.2.0.0, attaches `FarmAdvisor.zip`,
+`BagAdvisor.zip`, `SupplyAdvisor.zip` and `LevelAdvisor.zip` to a GitHub Release, and commits the
 updated `repo.json` to `main` (made by `scripts/make-repo.ps1`). Dalamud then
 offers the update in game. The repo must be public, so Dalamud can download
 `repo.json` and the zips.
 
 The workflow builds against the current Dalamud release. When Dalamud moves to
-a new API level, bump `Dalamud.NET.Sdk` in the three plugin `.csproj` files.
+a new API level, bump `Dalamud.NET.Sdk` in the plugin `.csproj` files.
 
 ## Load in game (development)
 
@@ -249,3 +252,75 @@ Load it the same way, with `src\SupplyAdvisor\bin\Release\SupplyAdvisor.dll`.
 | `/gcsupply` | Toggle the Supply Advisor window |
 | `/gcsupply config` | Settings: count the armoury chest, plan all possible items, larger buttons and rows, right-click entries, tooltip box |
 | `/gcsupply debug` | Write what the supply and Timers windows show to the log (`/xllog`) |
+
+## Level Advisor
+
+A fourth plugin. It plans the fastest way to level your **Miner, Botanist and
+Fisher** from your current level and EXP, a few levels at a time (5 by
+default; the arrows next to *Plan to level* change it).
+
+Each gatherer has a tab, opened on the job you're on. The plan is a list of
+steps:
+
+1. **Today's Grand Company provisioning mission**, first: one turn-in is worth
+   from a few levels (below 50) to about a third of a level (at 90+), far more
+   than the same time spent gathering. The step says how many to gather and
+   where, the EXP of the turn-in (HQ pays double), and how far it takes you.
+   **Go** takes you to the item, **Turn in** to your Grand Company's city. If
+   you already hold the items, it says so.
+2. **Then a run of spots.** For each stretch of levels: the item to gather (the
+   highest level you can), where, about how many gathers and node visits, how
+   long, and the level you reach before moving on. It only changes zones when
+   the new zone saves more time over the next few levels than a teleport costs
+   (about 90 seconds; turn *Fewer zone changes* off to always move to the best
+   spot). **Go** teleports to the attuned aetheryte nearest the spot and puts
+   the map flag on it; the arrow next to it picks another aetheryte. In the
+   zone already, it only sets the flag. **Find** sends the item to GatherBuddy
+   if it's installed (for fish, GatherBuddy also gives the bait).
+
+Below the steps, the plan points out a faster spot in a zone you haven't
+attuned yet, and a tip for your level.
+
+**Where the numbers come from.** The game's own tables: EXP to the next level
+(ParamGrow), EXP for one gather of an item of each level (GatheringExp), and
+the mission rewards (GCSupplyDutyReward), so they follow every patch. A gather
+counts once however many items it gives. Rested EXP adds 50% until it runs
+out. Only regular nodes are used: timed, hidden, starred and quest-only items
+are left out. A node's level is the top of its five-level band (a Lv 25 node
+holds items of level 21 to 25), so it opens four levels before its own. For
+fishing, a cast catches whatever bites, so a hole counts its middle fish.
+Times assume about 3.5 seconds a gather, 15 seconds between nodes and 30
+seconds a fish.
+
+**It learns your real EXP.** While you gather, it watches your EXP and what
+lands in your bags, and compares each gather with the table (rested bonus taken
+out). After 5 gathers on a job, the plan counts with the median of what you
+really get ("Your gathers give 104% of the EXP table"). Turn it off or forget
+the measurements in settings. Gathers it can't match to one item (collectables,
+quests, leves) aren't measured.
+
+**Also in the tab:** EXP per hour over the last 15 minutes and the time to the
+next level, and a warning when the job's gearset averages 8 or more levels
+below the job (newer gear gathers more and more HQ, which doubles mission EXP).
+
+**Grand Company missions tab:** what today's supply and provisioning mission is
+worth to every crafter and gatherer: the item, how many you hold, the EXP (NQ
+and HQ) and how many levels that is from where you are. A job's mission is
+ticked done by itself when the plugin sees the turn-in's EXP while the Grand
+Company window is open (or tick it yourself). The day's items are read like
+Supply Advisor reads them: open Timers (Duty menu → Timers) and select
+*Grand Company Supply & Provisioning Missions*, or talk to your Personnel
+Officer. Until then each job shows the items its level can be asked for.
+Supply Advisor plans the materials for the crafted ones.
+
+Like Supply Advisor's, the window works on a Steam Deck or with a controller:
+*Larger buttons and rows* is on by default, and every list opens from an arrow.
+The plugin only teleports and sets the map flag when you press a button, and
+otherwise only reads.
+
+Load it the same way, with `src\LevelAdvisor\bin\Release\LevelAdvisor.dll`.
+
+| Command | |
+|---|---|
+| `/leveling` | Toggle the Level Advisor window |
+| `/leveling config` | Settings: levels ahead, fewer zone changes, extra EXP %, EXP measurement, larger buttons |

@@ -11,7 +11,7 @@ param(
     [Parameter(Mandatory)] [string] $Repository,
     # The release the zips are attached to.
     [Parameter(Mandatory)] [string] $Tag,
-    [string[]] $Plugins = @('FarmAdvisor', 'BagAdvisor', 'SupplyAdvisor'),
+    [string[]] $Plugins = @('FarmAdvisor', 'BagAdvisor', 'SupplyAdvisor', 'LevelAdvisor'),
     [string] $Output = (Join-Path $PSScriptRoot '..\repo.json')
 )
 

@@ -1,0 +1,8 @@
+{
+  "Author": "Ana-Maria Cercel",
+  "Name": "Level Advisor",
+  "Punchline": "The fastest way to level your gatherers, step by step.",
+  "Description": "Plans your Miner, Botanist and Fisher leveling from your current level and EXP: today's Grand Company provisioning mission first, then which spot to gather at, which item, how many gathers and how long until you should move to the next zone. Each step teleports you to the nearest attuned aetheryte and flags the spot on your map (or sends the item to GatherBuddy). Uses the game's own EXP tables, counts rested EXP, and measures your real EXP per gather to correct its estimates. Also shows what today's supply missions are worth to your crafters, EXP per hour and time to the next level, and flags gatherer gear that has fallen behind. /leveling to open.",
+  "ApplicableVersion": "any",
+  "Tags": ["leveling", "gathering", "grand company", "provisioning", "miner", "botanist", "fisher"]
+}
