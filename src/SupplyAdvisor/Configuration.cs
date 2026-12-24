@@ -16,6 +16,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Taller buttons, checkboxes and rows in the main window, for touch screens and controllers (Steam Deck).</summary>
     public bool LargeControls { get; set; } = true;
 
+    /// <summary>"Find source" and "Buy bait" in the game's right-click menu on items.</summary>
+    public bool ItemMenu { get; set; } = true;
+
+    /// <summary>A box beside item tooltips saying where to get the item, and the bait for fish.</summary>
+    public bool TooltipInfo { get; set; } = true;
+
     /// <summary>Jobs whose missions you don't do. Their missions stay listed but aren't planned.</summary>
     public HashSet<uint> SkippedJobs { get; set; } = [];
 

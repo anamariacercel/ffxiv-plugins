@@ -2,7 +2,7 @@
   "Author": "Ana-Maria Cercel",
   "Name": "Supply Advisor",
   "Punchline": "What to gather for today's Grand Company supply missions.",
-  "Description": "Reads today's Grand Company supply and provisioning missions, walks every recipe down to the raw materials, subtracts what's already in your inventory and saddlebag, and tells you what to gather and where. Flags items above your Miner or Botanist level and zones you haven't reached yet. For vendor items and monster drops, teleports you to the vendor or the monsters' zone. Vendor and drop locations are looked up on Garland Tools, monster spawn spots on Teamcraft. /gcsupply to open.",
+  "Description": "Reads today's Grand Company supply and provisioning missions, walks every recipe down to the raw materials, subtracts what's already in your inventory and saddlebag, and tells you what to gather and where. Flags items above your Miner or Botanist level and zones you haven't reached yet. For vendor items and monster drops, teleports you to the vendor or the monsters' zone. Right-click an item in the crafting log or your bags for Find source (vendors and monsters, or a craft's materials) and, on fish, Buy bait; item tooltips show where to get it and the bait for fish. Vendor and drop locations are looked up on Garland Tools, monster spawn spots on Teamcraft. /gcsupply to open.",
   "ApplicableVersion": "any",
   "Tags": ["grand company", "supply missions", "provisioning", "gathering", "crafting"]
 }

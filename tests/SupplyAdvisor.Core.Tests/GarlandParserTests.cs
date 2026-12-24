@@ -91,4 +91,63 @@ public class GarlandParserTests
         Assert.Equal(int.MaxValue, new MobSource(1, "x", "", 1).MinLevel);
         Assert.Equal(int.MaxValue, new MobSource(1, "x", "??", 1).MinLevel);
     }
+
+    // Trimmed from https://www.garlandtools.org/db/doc/item/en/3/4898.json, with a mooch chain added.
+    private const string FishDoc = """
+        {
+          "item": {
+            "name": "Fullmoon Sardine", "id": 4898,
+            "fish": {"spots": [
+              {"spot": 51, "baits": [[2596]]},
+              {"spot": 52, "baits": [[2596]]},
+              {"spot": 101, "baits": [[2616]]},
+              {"spot": 63, "baits": [[2585, 4869]]},
+              {"spot": 7}
+            ]}
+          },
+          "partials": [
+            {"type": "item", "id": "2596", "obj": {"i": 2596, "n": "Spoon Worm"}},
+            {"type": "item", "id": "2616", "obj": {"i": 2616, "n": "Steel Jig"}},
+            {"type": "item", "id": "2585", "obj": {"i": 2585, "n": "Lugworm"}},
+            {"type": "fishing", "id": "51", "obj": {"i": 51, "n": "South Bloodshore"}}
+          ]
+        }
+        """;
+
+    [Fact]
+    public void ReadsBaitPerFishingHole()
+    {
+        var sources = GarlandParser.Parse(FishDoc);
+        Assert.Equal(4, sources.Baits.Count);
+        Assert.Equal(51u, sources.Baits[0].SpotId);
+        Assert.Equal("Spoon Worm", sources.Baits[0].Bait.Name);
+        Assert.Equal(2596u, sources.Baits[0].Bait.ItemId);
+    }
+
+    [Fact]
+    public void ReadsMoochChainsWithUnknownNames()
+    {
+        var mooch = GarlandParser.Parse(FishDoc).Baits.Single(b => b.SpotId == 63);
+        Assert.Equal([2585u, 4869u], mooch.Chain.Select(c => c.ItemId));
+        Assert.Equal("Lugworm → Item #4869 (mooch)", mooch.Describe());
+        Assert.Equal("Lugworm", mooch.Bait.Name);
+    }
+
+    [Fact]
+    public void BaitForPrefersTheGivenHolesThenTheMostUsed()
+    {
+        var sources = GarlandParser.Parse(FishDoc);
+        Assert.Equal("Steel Jig", sources.BaitFor([101u, 999u])!.Bait.Name);
+        Assert.Equal("Spoon Worm", sources.BaitFor()!.Bait.Name);
+        Assert.Equal("Spoon Worm", sources.BaitFor([999u])!.Bait.Name);
+        Assert.Equal(["Spoon Worm", "Steel Jig", "Lugworm"], sources.DistinctBaits().Select(b => b.Bait.Name));
+    }
+
+    [Fact]
+    public void NonFishHaveNoBait()
+    {
+        var sources = GarlandParser.Parse(Doc);
+        Assert.Empty(sources.Baits);
+        Assert.Null(sources.BaitFor());
+    }
 }

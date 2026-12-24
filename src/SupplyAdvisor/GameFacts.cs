@@ -28,11 +28,13 @@ internal sealed class GameFacts : IItemFacts
     private readonly Dictionary<uint, ItemFacts?> cache = [];
     private readonly Dictionary<uint, List<GatherSpot>> spots;
     private readonly Dictionary<uint, List<Recipe>> recipes;
+    private readonly HashSet<uint> ingredients;
     private readonly HashSet<uint> vendorItems;
     private readonly Dictionary<uint, List<uint>> aetherytesByTerritory;
     private readonly Dictionary<uint, (float X, float Y)> aetherytePositions;
     private readonly Dictionary<uint, Place?> places = [];
     private Dictionary<uint, List<(uint Zone, uint Area)>>? huntingLog;
+    private Dictionary<uint, HashSet<uint>>? fishingHoles;
     private readonly Dictionary<uint, Dictionary<uint, (float X, float Y)>> areaLabels = [];
 
     /// <param name="data">The game's sheets: Dalamud's <c>IDataManager.Excel</c>.</param>
@@ -41,6 +43,7 @@ internal sealed class GameFacts : IItemFacts
         this.data = data;
         spots = BuildSpots(data);
         recipes = BuildRecipes(data);
+        ingredients = recipes.Values.SelectMany(r => r).SelectMany(r => r.Ingredients).Select(i => i.ItemId).ToHashSet();
         vendorItems = BuildVendorItems(data);
         aetherytesByTerritory = data.GetSheet<Aetheryte>()
             .Where(a => a.IsAetheryte && a.Territory.RowId != 0)
@@ -56,6 +59,9 @@ internal sealed class GameFacts : IItemFacts
     public int RecipeCount => recipes.Values.Sum(r => r.Count);
 
     public int GatherableCount => spots.Count;
+
+    /// <summary>Some recipe uses the item: a crafting material.</summary>
+    public bool IsIngredient(uint itemId) => ingredients.Contains(itemId);
 
     public ItemFacts? Get(uint itemId)
     {
@@ -135,6 +141,16 @@ internal sealed class GameFacts : IItemFacts
                 ? (p.X - px) * (p.X - px) + (p.Y - py) * (p.Y - py)
                 : float.MaxValue)
             .First();
+    }
+
+    /// <summary>The FishingSpot rows (fishing holes) in a zone, to pick the bait used there.</summary>
+    public IReadOnlyCollection<uint> FishingHolesIn(uint territoryId)
+    {
+        fishingHoles ??= data.GetSheet<FishingSpot>()
+            .Where(s => s.TerritoryType.RowId != 0)
+            .GroupBy(s => s.TerritoryType.RowId)
+            .ToDictionary(g => g.Key, g => g.Select(s => s.RowId).ToHashSet());
+        return fishingHoles.TryGetValue(territoryId, out var holes) ? holes : [];
     }
 
     /// <summary>

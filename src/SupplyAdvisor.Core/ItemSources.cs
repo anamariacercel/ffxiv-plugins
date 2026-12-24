@@ -31,10 +31,51 @@ public sealed record MobSource(ulong MobId, string Name, string Level, uint Plac
     }
 }
 
-/// <summary>Where to buy an item or which monsters drop it.</summary>
+/// <summary>A bait you can buy, or a fish to mooch with.</summary>
+public sealed record BaitStep(uint ItemId, string Name);
+
+/// <summary>
+/// What to fish a catch with at one fishing hole: the bait, then any fish to
+/// mooch with in order (Lugworm → Merlthor Goby → the catch).
+/// </summary>
+/// <param name="SpotId">The FishingSpot row.</param>
+public sealed record FishBait(uint SpotId, IReadOnlyList<BaitStep> Chain)
+{
+    /// <summary>The bait itself: what you buy.</summary>
+    public BaitStep Bait => Chain[0];
+
+    /// <summary>"Lugworm", or "Lugworm → Merlthor Goby (mooch)".</summary>
+    public string Describe() => Chain.Count == 1
+        ? Chain[0].Name
+        : string.Join(" → ", Chain.Select(c => c.Name)) + " (mooch)";
+
+    /// <summary>The same chain of items, whatever the spot.</summary>
+    public string Key => string.Join(",", Chain.Select(c => c.ItemId));
+}
+
+/// <summary>Where to buy an item or which monsters drop it, and for fish, the bait.</summary>
 public sealed record ItemSources(IReadOnlyList<VendorSource> Vendors, IReadOnlyList<MobSource> Mobs)
 {
     public static readonly ItemSources None = new([], []);
+
+    /// <summary>For fish: the bait per fishing hole. Empty for anything else.</summary>
+    public IReadOnlyList<FishBait> Baits { get; init; } = [];
+
+    /// <summary>
+    /// The bait to use: the one for a hole in <paramref name="spotIds"/> when
+    /// any is given and listed, else the one most holes use. Null for no bait known.
+    /// </summary>
+    public FishBait? BaitFor(IReadOnlyCollection<uint>? spotIds = null)
+    {
+        if (Baits.Count == 0) return null;
+        var pool = spotIds is { Count: > 0 } ? Baits.Where(b => spotIds.Contains(b.SpotId)).ToList() : [];
+        if (pool.Count == 0) pool = Baits.ToList();
+        return pool.GroupBy(b => b.Key).OrderByDescending(g => g.Count()).First().First();
+    }
+
+    /// <summary>Every different bait chain, most-used first.</summary>
+    public IReadOnlyList<FishBait> DistinctBaits() =>
+        Baits.GroupBy(b => b.Key).OrderByDescending(g => g.Count()).Select(g => g.First()).ToList();
 }
 
 /// <summary>
@@ -68,6 +109,7 @@ public static class GarlandParser
         var mobIds = Ids(item, "drops");
         var npcs = new Dictionary<ulong, JsonElement>();
         var mobs = new Dictionary<ulong, JsonElement>();
+        var items = new Dictionary<ulong, string>();
         if (root.TryGetProperty("partials", out var partials) && partials.ValueKind == JsonValueKind.Array)
         {
             foreach (var p in partials.EnumerateArray())
@@ -78,6 +120,7 @@ public static class GarlandParser
                 {
                     case "npc": npcs[(ulong)id] = obj; break;
                     case "mob": mobs[(ulong)id] = obj; break;
+                    case "item": items[(ulong)id] = Text(obj, "n"); break;
                 }
             }
         }
@@ -108,7 +151,37 @@ public static class GarlandParser
             drops.Add(new MobSource(id, Text(mob, "n"), Text(mob, "l"), (uint)(Number(mob, "z") ?? 0)));
         }
 
-        return new ItemSources(vendors, drops);
+        return new ItemSources(vendors, drops) { Baits = Baits(item, items) };
+    }
+
+    /// <summary>
+    /// item.fish.spots[]: each fishing hole's "baits", a list of chains of
+    /// item ids, the bait first and then the fish to mooch with. Spearfishing
+    /// holes have none.
+    /// </summary>
+    private static List<FishBait> Baits(JsonElement item, Dictionary<ulong, string> names)
+    {
+        var result = new List<FishBait>();
+        if (!item.TryGetProperty("fish", out var fish) || fish.ValueKind != JsonValueKind.Object ||
+            !fish.TryGetProperty("spots", out var spots) || spots.ValueKind != JsonValueKind.Array)
+            return result;
+        foreach (var spot in spots.EnumerateArray())
+        {
+            if (spot.ValueKind != JsonValueKind.Object || Number(spot, "spot") is not { } spotId) continue;
+            if (!spot.TryGetProperty("baits", out var chains) || chains.ValueKind != JsonValueKind.Array) continue;
+            foreach (var chain in chains.EnumerateArray())
+            {
+                if (chain.ValueKind != JsonValueKind.Array) continue;
+                var steps = new List<BaitStep>();
+                foreach (var e in chain.EnumerateArray())
+                {
+                    if (Number(e) is not { } id || id <= 0) continue;
+                    steps.Add(new BaitStep((uint)id, names.GetValueOrDefault((ulong)id) is { Length: > 0 } n ? n : $"Item #{(uint)id}"));
+                }
+                if (steps.Count > 0) result.Add(new FishBait((uint)spotId, steps));
+            }
+        }
+        return result;
     }
 
     private static List<ulong> Ids(JsonElement item, string name)

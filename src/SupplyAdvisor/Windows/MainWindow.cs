@@ -249,8 +249,9 @@ public sealed class MainWindow : Window
 
         var goButton = plugin.HasGatherBuddy;
         var buyButton = lines.Any(l => l.AlsoSoldByVendor);
-        DrawTravelStatus(buyButton);
-        if (!ImGui.BeginTable("gather", 5 + (goButton ? 1 : 0) + (buyButton ? 1 : 0), TableFlags)) return;
+        var baitButton = lines.Any(l => l.Spot.JobId == Jobs.Fisher);
+        DrawTravelStatus(buyButton || baitButton);
+        if (!ImGui.BeginTable("gather", 5 + (goButton ? 1 : 0) + (buyButton ? 1 : 0) + (baitButton ? 1 : 0), TableFlags)) return;
         ImGui.TableSetupScrollFreeze(0, 1);
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Need", ImGuiTableColumnFlags.WidthFixed, Scaled(40));
@@ -259,6 +260,7 @@ public sealed class MainWindow : Window
         ImGui.TableSetupColumn("Notes", ImGuiTableColumnFlags.WidthStretch);
         if (goButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ActionWidth("Go"));
         if (buyButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ActionWidth("Buy", arrow: true));
+        if (baitButton) ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, ActionWidth("Bait", arrow: true));
         ImGui.TableHeadersRow();
 
         var i = 0;
@@ -268,6 +270,7 @@ public sealed class MainWindow : Window
             ImGui.PushID(i++);
             var spot = line.Spot;
             var vendors = line.AlsoSoldByVendor ? VendorsFor(line.ItemId) : null;
+            var bait = spot.JobId == Jobs.Fisher ? BaitFor(line.ItemId, spot.TerritoryId) : null;
 
             Cell();
             if (line.CanGather) ImGui.TextWrapped(line.Name);
@@ -292,6 +295,8 @@ public sealed class MainWindow : Window
             var notes = Notes(line).ToList();
             if (vendors != null) notes.Add(VendorNote(vendors));
             if (notes.Count > 0) DimWrapped(string.Join(" · ", notes));
+            if (bait?.Text is { } baitText) WrappedColored(Warn, baitText);
+            if (bait?.Note is { } baitNote) DimWrapped(baitNote);
             if (line.OtherSpots.Count > 0)
                 DimWrapped("Also: " + string.Join("; ", line.OtherSpots
                     .Select(s => $"{Jobs.Abbrev(s.JobId)} {s.Level} · {(s.Zone.Length > 0 ? s.Zone : "?")}{(s.IsTimed ? " (timed)" : "")}")
@@ -310,9 +315,38 @@ public sealed class MainWindow : Window
                 if (vendors != null) DrawBuyButton(line.ItemId, line.Name, vendors);
             }
 
+            if (baitButton)
+            {
+                Cell();
+                if (bait?.Answer is { } answer)
+                {
+                    ImGui.PushID("bait");
+                    DrawBuyButton(answer.Shop.ItemId, answer.Shop.Name, VendorsFor(answer.Shop.ItemId), "Bait");
+                    ImGui.PopID();
+                }
+            }
+
             ImGui.PopID();
         }
         ImGui.EndTable();
+    }
+
+    /// <summary>What to fish an item with, for the Gather tab: the line to show, a note, and the bait to buy.</summary>
+    private sealed record BaitInfo(string? Text, string? Note, ItemLocator.BaitAnswer? Answer);
+
+    private BaitInfo BaitFor(uint fishId, uint territoryId)
+    {
+        var answer = plugin.Locator.Bait(fishId, territoryId == 0 ? null : territoryId, out var loading);
+        if (loading) return new(null, "Bait: looking up...", null);
+        if (answer == null)
+        {
+            var error = plugin.Sources.Get(fishId).Error;
+            return new(null, error != null ? $"Bait unknown ({error})" : null, null);
+        }
+        var others = answer.Others.Count > 0
+            ? $"Some holes use {string.Join(" or ", answer.Others.Take(2).Select(o => o.Describe()))}"
+            : null;
+        return new($"Bait: {answer.Bait.Describe()}", others, answer);
     }
 
     private static IEnumerable<string> Notes(GatherLine line)
@@ -485,19 +519,19 @@ public sealed class MainWindow : Window
     /// the best vendor you can reach and flags the vendor. The arrow (or a
     /// right-click) lists the other vendors.
     /// </summary>
-    private void DrawBuyButton(uint itemId, string itemName, VendorInfo v)
+    private void DrawBuyButton(uint itemId, string itemName, VendorInfo v, string label = "Buy")
     {
         if (v.Loading)
         {
             ImGui.BeginDisabled();
-            ActionButton("Buy");
+            ActionButton(label);
             ImGui.EndDisabled();
             Tooltip("Looking up which vendors sell it...");
             return;
         }
         if (v.Error is { } error)
         {
-            if (ActionButton("Buy")) plugin.Sources.Retry(itemId);
+            if (ActionButton(label)) plugin.Sources.Retry(itemId);
             Tooltip($"{error}. Select to try again.");
             return;
         }
@@ -507,17 +541,17 @@ public sealed class MainWindow : Window
         if (best is not { CanGo: true })
         {
             ImGui.BeginDisabled();
-            ActionButton("Buy");
+            ActionButton(label);
             ImGui.EndDisabled();
             Tooltip(best == null
-                ? "Sold by NPCs, but no vendor's location is known."
+                ? $"{itemName} is sold by NPCs, but no vendor's location is known."
                 : "No vendor you can teleport to:\n" + string.Join("\n", vendors.Take(15).Select(Describe)));
             return;
         }
 
-        if (ActionButton("Buy")) plugin.Travel.Go(itemName, best);
+        if (ActionButton(label)) plugin.Travel.Go(itemName, best);
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) ImGui.OpenPopup("vendors");
-        Tooltip($"Teleport for {best.Who}{(best.What.Length > 0 ? $" ({best.What})" : "")} in {best.Zone}{best.Coords}" +
+        Tooltip($"{(label == "Buy" ? "" : $"{itemName}: ")}Teleport for {best.Who}{(best.What.Length > 0 ? $" ({best.What})" : "")} in {best.Zone}{best.Coords}" +
                 $"{(best.HasSpot ? " and flag them" : "")}.");
         if (vendors.Count > 1)
         {

@@ -22,6 +22,8 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static ICondition Condition { get; private set; } = null!;
     [PluginService] internal static IClientState ClientState { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
 
     public Configuration Configuration { get; }
     internal GameFacts Facts { get; }
@@ -30,6 +32,10 @@ public sealed class Plugin : IDalamudPlugin
     internal SourceService Sources { get; }
     internal SightingService Sightings { get; }
     internal Travel Travel { get; }
+    internal ItemLocator Locator { get; }
+
+    private readonly ItemMenu itemMenu;
+    private readonly TooltipBox tooltipBox;
 
     private readonly WindowSystem windows = new("SupplyAdvisor");
     private readonly MainWindow mainWindow;
@@ -45,6 +51,9 @@ public sealed class Plugin : IDalamudPlugin
         Sources = new SourceService();
         Sightings = new SightingService(PluginInterface.GetPluginConfigDirectory());
         Travel = new Travel(Facts, Sightings, Condition);
+        Locator = new ItemLocator(this);
+        itemMenu = new ItemMenu(ContextMenu, this);
+        tooltipBox = new TooltipBox(this, GameGui);
 
         mainWindow = new MainWindow(this);
         configWindow = new ConfigWindow(this);
@@ -57,6 +66,7 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         PluginInterface.UiBuilder.Draw += windows.Draw;
+        PluginInterface.UiBuilder.Draw += tooltipBox.Draw;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
     }
@@ -64,6 +74,8 @@ public sealed class Plugin : IDalamudPlugin
     public void Dispose()
     {
         PluginInterface.UiBuilder.Draw -= windows.Draw;
+        PluginInterface.UiBuilder.Draw -= tooltipBox.Draw;
+        itemMenu.Dispose();
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         windows.RemoveAllWindows();

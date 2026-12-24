@@ -187,7 +187,7 @@ The window has these tabs:
 
 | Tab | |
 |---|---|
-| Gather | Item, amount, job and level, zone, notes. Red rows you can't gather yet. **Go** sends the item to GatherBuddy if installed. **Buy**, on items NPCs also sell, teleports to a vendor instead; its arrow lists the other vendors. |
+| Gather | Item, amount, job and level, zone, notes. Red rows you can't gather yet. **Go** sends the item to GatherBuddy if installed. **Buy**, on items NPCs also sell, teleports to a vendor instead; its arrow lists the other vendors. Fish show the bait to use in their zone (and the fish to mooch with, if any); **Bait** teleports to a vendor that sells it. |
 | Crystals | Shards, crystals and clusters, kept apart. |
 | Buy / other | Ingredients nobody gathers: NPC vendor items and monster drops, with the nearest vendor or the monsters that drop them. **Go** teleports you there and flags the vendor or the monsters on the map; the arrow next to it (or a right-click) picks another vendor or monster. |
 | Crafts | The crafts on the way, in order, flagged when above your crafter level. Each row says whether your bags hold its ingredients now: **Ready to craft**, **Can craft 2 of 5 now**, or what's missing, listed under it. **Craft** switches to that job's gearset and opens the recipe in the crafting log; **Buy**, on items NPCs also sell, teleports to a vendor instead; its arrow lists the other vendors. |
@@ -216,9 +216,19 @@ ids are sent). Garland's own monster coordinates aren't used: they average every
 spawn point, so for a monster with several camps they land between them. Drops
 inside dungeons and from quest-only monsters are listed but not offered.
 
+**Outside the window: right-click menu and tooltips.** Right-click an item in
+the crafting log (the recipe or an ingredient), its material list, your bags,
+item search, a chat link or Timers, and a **Find source** entry lists the vendors
+and monsters for it; pick one to teleport and flag it, as **Go** does. On a craft
+(Boar Leather) it is **Find materials** and lists the ones you buy or farm
+(Boar Hide). On a fish, **Buy bait** names the bait and lists its vendors. A
+game tooltip can't hold a button (it closes when the mouse moves), so the
+tooltip gets a small box beside it instead, with the best places and the bait.
+Both can be turned off in settings. Only crafting materials and fish are looked up.
+
 In the mission list, untick **Plan** to leave a job out (remembered), and tick
 **Done** once you've turned it in (clears at the reset). Missions are never
-turned in for you: apart from the **Craft** and **Go** buttons, the plugin only reads.
+turned in for you: apart from the **Craft**, **Go**, **Buy** and **Bait** buttons and the right-click entries, the plugin only reads.
 
 **On a Steam Deck, or without a mouse.** Nothing in the window needs hover or
 right-click: what used to be in tooltips is written in the rows, and every
@@ -237,5 +247,5 @@ Load it the same way, with `src\SupplyAdvisor\bin\Release\SupplyAdvisor.dll`.
 | Command | |
 |---|---|
 | `/gcsupply` | Toggle the Supply Advisor window |
-| `/gcsupply config` | Settings: count the armoury chest, plan all possible items, larger buttons and rows |
+| `/gcsupply config` | Settings: count the armoury chest, plan all possible items, larger buttons and rows, right-click entries, tooltip box |
 | `/gcsupply debug` | Write what the supply and Timers windows show to the log (`/xllog`) |
